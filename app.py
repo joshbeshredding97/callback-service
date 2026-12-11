@@ -266,7 +266,7 @@ they get a text offering a callback, and the business sees every request in a si
 def privacy():
     return page("Privacy Policy", f"""<h1>Privacy Policy</h1><p>{escape(COMPANY)} provides missed-call text-back and callback request tools to local businesses.</p>
 <h3>What we collect</h3><p>Phone number, name, message content and callback preferences that a person provides by calling a business that uses our service or by submitting a callback form.</p>
-<h3>How we use it</h3><p>Only to send a callback-related text and to let that business return the call. We do not sell your information, and we do not share mobile numbers or SMS opt-in data with third parties or affiliates for their marketing purposes.</p>
+<h3>How we use it</h3><p>Only to send a callback-related text and to let that business return the call. We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes. We do not sell your information, and we do not share mobile numbers with third parties or affiliates for their marketing purposes.</p>
 <h3>Service providers</h3><p>We use telecom and hosting providers (such as Twilio) to deliver messages and run the service.</p>
 <h3>Opt out</h3><p>Reply STOP to any text to stop receiving messages. Reply HELP for help. Message frequency varies; message and data rates may apply.</p>
 <h3>Contact</h3><p>{escape(CONTACT)}</p>{FOOT}""")
@@ -276,7 +276,7 @@ def privacy():
 def terms():
     return page("Terms of Service", f"""<h1>Terms of Service</h1>
 <p>{escape(COMPANY)} provides missed-call text-back and callback request tools. By requesting a callback you agree to receive a callback and related text messages from the business you contacted.</p>
-<p>Message frequency varies and is typically one to three messages per request. Message and data rates may apply. Reply STOP to opt out at any time and HELP for help.</p>
+<h3>SMS Terms</h3><p>By submitting the callback form or calling a business that uses {escape(COMPANY)}, you agree to receive a callback and related text messages about your request. Message frequency varies and is typically one to three messages per request. Message and data rates may apply. Reply STOP to opt out at any time and HELP for help. Consent is not a condition of any purchase. We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes.</p>
 <p>The service is provided as is. Carriers are not liable for delayed or undelivered messages. Contact: {escape(CONTACT)}</p>{FOOT}""")
 
 
