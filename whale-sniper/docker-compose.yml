@@ -1,0 +1,9 @@
+services:
+  sniper:
+    build: .
+    env_file: .env            # must define DASHBOARD_TOKEN (the server refuses to start on 0.0.0.0 without it)
+    ports: ["127.0.0.1:8000:8000"]   # publish to loopback; expose publicly only via an HTTPS reverse proxy
+    volumes: ["sniper-data:/data"]
+    restart: unless-stopped
+volumes:
+  sniper-data:
