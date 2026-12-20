@@ -32,11 +32,9 @@ class Env:
     clob_url: str = os.getenv("CLOB_URL", "https://clob.polymarket.com")
     data_url: str = os.getenv("DATA_URL", "https://data-api.polymarket.com")
     clob_ws: str = os.getenv("CLOB_WS", "wss://ws-subscriptions-clob.polymarket.com/ws/market")
-    rtds_ws: str = os.getenv("RTDS_WS", "wss://ws-live-data.polymarket.com")
     # --- secrets (backend only) ---
     private_key: str = os.getenv("POLY_PRIVATE_KEY", "")
-    funder: str = os.getenv("POLY_FUNDER_ADDRESS", "")        # proxy/Safe address holding the USDC
-    signature_type: int = int(os.getenv("POLY_SIGNATURE_TYPE", "1"))  # 0 EOA, 1 email/Magic proxy, 2 browser-wallet Safe
+    wallet: str = os.getenv("POLY_WALLET_ADDRESS", os.getenv("POLY_FUNDER_ADDRESS", ""))  # trading wallet; blank = signer's Deposit Wallet
     api_key: str = os.getenv("POLY_API_KEY", "")
     api_secret: str = os.getenv("POLY_API_SECRET", "")
     api_passphrase: str = os.getenv("POLY_API_PASSPHRASE", "")
@@ -92,11 +90,15 @@ class Config:
     whale_min_resolved: int = 20     # min resolved crypto-updown positions to be "verified"
     whale_min_usd: float = 200.0     # "large" purchase threshold
     whale_lookback_s: int = 900
-    # fees (assumption, configurable)
-    fee_rate: float = 0.25
-    fee_exponent: float = 2.0
+    # taker-fee FALLBACKS (each market's real schedule is read from Gamma `feeSchedule`; BTC 15m=0.05, other crypto=0.01, exponent 1)
+    fee_rate_btc: float = 0.05
+    fee_rate_sol: float = 0.01
+    fee_exponent: float = 1.0
     # semi-auto
     approval_ttl_s: int = 45
+
+    def fee_for(self, asset: str) -> tuple[float, float]:
+        return (self.fee_rate_btc if asset == "BTC" else self.fee_rate_sol), self.fee_exponent
 
     def to_dict(self) -> dict:
         return asdict(self)

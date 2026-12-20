@@ -35,12 +35,12 @@ def good_decision(m, side="UP", ask=0.50):
 async def test_paper_broker_walks_book_and_respects_limit():
     pb = PaperBroker(Config())
     b = book("U", .48, .50, size=10)
-    f = await pb.buy("U", 0.50, 25, b)               # only 10 shares available at <= 0.50
+    f = await pb.buy("U", 0.50, 25, b, 0.05, 1.0)               # only 10 shares available at <= 0.50
     assert f.status == "partial" and f.shares == 10 and f.avg_price == 0.50 and f.fee > 0
-    f = await pb.buy("U", 0.53, 25, b)               # 10 @ .50 + 10 @ .52
+    f = await pb.buy("U", 0.53, 25, b, 0.05, 1.0)               # 10 @ .50 + 10 @ .52
     assert f.shares == 20 and f.avg_price == pytest.approx(0.51)
-    assert (await pb.buy("U", 0.40, 5, b)).status == "none"
-    assert (await pb.buy("U", 0.9, 5, OrderBook(token="x"))).status == "none"
+    assert (await pb.buy("U", 0.40, 5, b, 0.05, 1.0)).status == "none"
+    assert (await pb.buy("U", 0.9, 5, OrderBook(token="x"), 0.05, 1.0)).status == "none"
 
 
 # ---------------------------------------------------------------- engine order lifecycle
@@ -156,21 +156,41 @@ def test_snapshot_never_leaks_secrets():
     assert "SECRETKEY" not in s and "SECRETAPI" not in s and "TGTOKEN" not in s
 
 
-# ---------------------------------------------------------------- live broker with a FAKE exchange client
-class FakeClient:
-    def __init__(self, post=None, order=None, post_exc=None):
-        self.post, self.order, self.post_exc, self.created = post, order, post_exc, []
+# ---------------------------------------------------------------- live broker with a FAKE async SDK client
+from types import SimpleNamespace as NS
+from decimal import Decimal
 
-    def create_order(self, args):
-        self.created.append(args); return {"signed": True}
 
-    def post_order(self, signed, otype):
-        if self.post_exc:
-            raise self.post_exc
-        return self.post
+class FakeSDK:
+    """Mimics polymarket.AsyncSecureClient: place_market_order / get_order / get_balance_allowance / cancel_all_wallet_orders."""
+    def __init__(self, resp=None, order=None, exc=None):
+        self.resp, self.order, self.exc, self.calls = resp, order, exc, []
 
-    def get_order(self, oid):
-        return self.order() if callable(self.order) else self.order
+    async def place_market_order(self, **kw):
+        self.calls.append(kw)
+        if self.exc:
+            raise self.exc
+        return self.resp
+
+    async def get_order(self, *, order_id):
+        o = self.order() if callable(self.order) else self.order
+        if isinstance(o, Exception):
+            raise o
+        return o
+
+    async def get_balance_allowance(self, **kw):
+        return NS(balance=int(250e6) if kw["asset_type"] == "COLLATERAL" else int(12e6), allowances={})
+
+    async def cancel_all_wallet_orders(self):
+        return "cancelled"
+
+
+def accepted(oid="o1", making="5.1", taking="10"):
+    return NS(ok=True, order_id=oid, status="matched", making_amount=Decimal(making), taking_amount=Decimal(taking), trade_ids=(), transactions_hashes=())
+
+
+def OO(status, matched, orig, price="0.52"):
+    return NS(id="o1", status=status, size_matched=Decimal(str(matched)), original_size=Decimal(str(orig)), price=Decimal(price))
 
 
 def live_broker(fake):
@@ -180,45 +200,56 @@ def live_broker(fake):
 
 
 async def test_live_fill_only_reported_when_exchange_confirms():
-    fake = FakeClient(post={"success": True, "orderID": "o1", "status": "matched"},
-                      order={"status": "MATCHED", "size_matched": "12.5", "original_size": "12.5", "price": "0.51"})
-    f = await live_broker(fake).buy("U", 0.5199, 12.5, book("U", .48, .5))
-    assert f.status == "filled" and f.shares == 12.5 and f.avg_price == 0.51 and f.order_id == "o1"
-    assert fake.created[0].price == 0.51 and fake.created[0].side == "BUY"          # limit floored to tick
+    fake = FakeSDK(resp=accepted(making="5.1", taking="10"), order=OO("MATCHED", 10, 10))
+    f = await live_broker(fake).buy("U", 0.5199, 10, book("U", .48, .5), 0.05, 1.0)
+    assert f.status == "filled" and f.shares == 10 and f.order_id == "o1" and f.avg_price == pytest.approx(0.51)     # spend/shares from the response
+    kw = fake.calls[0]
+    assert kw["side"] == "BUY" and kw["order_type"] == "FAK" and kw["asset_id"] == "U"
+    assert kw["max_price"] == Decimal("0.51") and kw["amount"] == Decimal("5.10")                                  # limit floored to tick; spend = shares*limit
 
 
 async def test_live_post_success_but_nothing_matched_is_not_a_fill():
-    fake = FakeClient(post={"success": True, "orderID": "o2"}, order={"status": "CANCELED", "size_matched": "0", "original_size": "10", "price": "0.5"})
-    f = await live_broker(fake).buy("U", 0.5, 10, book("U", .48, .5))
+    fake = FakeSDK(resp=accepted(), order=OO("CANCELED", 0, 10))
+    f = await live_broker(fake).buy("U", 0.5, 10, book("U", .48, .5), 0.05, 1.0)
     assert f.status == "none" and f.shares == 0
 
 
 async def test_live_post_exception_is_unconfirmed_not_failed():
-    f = await live_broker(FakeClient(post_exc=TimeoutError("boom"))).buy("U", 0.5, 10, book("U", .48, .5))
+    f = await live_broker(FakeSDK(exc=TimeoutError("boom"))).buy("U", 0.5, 10, book("U", .48, .5), 0.05, 1.0)
     assert f.status == "unconfirmed"
 
 
 async def test_live_rejected_order_is_none():
-    f = await live_broker(FakeClient(post={"success": False, "errorMsg": "not enough balance"})).buy("U", 0.5, 10, book("U", .48, .5))
-    assert f.status == "none" and "balance" in f.detail
+    rej = NS(ok=False, code="not_enough_balance", message="insufficient pUSD")
+    f = await live_broker(FakeSDK(resp=rej)).buy("U", 0.5, 10, book("U", .48, .5), 0.05, 1.0)
+    assert f.status == "none" and "insufficient" in f.detail
 
 
 async def test_live_partial_fill_reported_partial():
-    fake = FakeClient(post={"success": True, "orderID": "o3"}, order={"status": "MATCHED", "size_matched": "4", "original_size": "10", "price": "0.5"})
-    f = await live_broker(fake).buy("U", 0.5, 10, book("U", .48, .5))
+    f = await live_broker(FakeSDK(resp=accepted(), order=OO("MATCHED", 4, 10))).buy("U", 0.5, 10, book("U", .48, .5), 0.05, 1.0)
     assert f.status == "partial" and f.shares == 4
 
 
+async def test_live_unreadable_order_state_is_unconfirmed():
+    f = await live_broker(FakeSDK(resp=accepted(), order=RuntimeError("404"))).buy("U", 0.5, 10, book("U", .48, .5), 0.05, 1.0)
+    assert f.status == "unconfirmed" and f.order_id == "o1"
+
+
+async def test_live_balances_and_cancel_all():
+    lb = live_broker(FakeSDK())
+    assert await lb.balance() == 250.0 and await lb.share_balance("U") == 12.0
+    assert "cancelled" in await lb.cancel_all()
+
+
 async def test_live_cannot_be_built_without_env_gate():
-    lb = LiveBroker(Env(), Config())
     with pytest.raises(RuntimeError):
-        lb.client()
+        await LiveBroker(Env(), Config()).client()
 
 
 async def test_unconfirmed_position_is_kept_and_blocks_duplicates():
     eng, m = mk_engine()
     eng.env.live_trading_enabled = True; eng.env.private_key = "0x1"
-    eng.live._client = FakeClient(post_exc=TimeoutError("net down"))
+    eng.live._client = FakeSDK(exc=TimeoutError("net down"))
     r = await eng.execute(m, good_decision(m), 10.0, "live")
     assert r["status"] == "unconfirmed"
     p = eng.db.query("SELECT * FROM positions")[0]
@@ -231,3 +262,22 @@ async def test_restart_never_auto_resumes_trading(tmp_path):
     e1 = Engine(env); e1.cfg.running = True; e1.cfg.mode = "semi"; e1.cfg.min_score = 77; e1.persist_cfg()
     e2 = Engine(env)
     assert e2.cfg.running is False and e2.cfg.mode == "semi" and e2.cfg.min_score == 77
+
+
+def test_live_broker_calls_match_real_sdk_signatures():
+    """Guards against SDK drift: every keyword the LiveBroker passes must exist on the real polymarket-client AsyncSecureClient."""
+    import inspect
+    pm = pytest.importorskip("polymarket")
+    C = pm.AsyncSecureClient
+    ps = inspect.signature(C.place_market_order).parameters
+    assert {"asset_id", "side", "amount", "max_price", "order_type"} <= set(ps)
+    assert "FAK" in str(ps["order_type"].annotation)
+    assert "order_id" in inspect.signature(C.get_order).parameters
+    assert {"asset_type", "asset_id"} <= set(inspect.signature(C.get_balance_allowance).parameters)
+    assert not inspect.signature(C.cancel_all_wallet_orders).parameters.keys() - {"self"}
+    assert {"private_key", "wallet", "credentials"} <= set(inspect.signature(C.create).parameters)
+    assert {"apiKey", "secret", "passphrase"} <= set(inspect.signature(pm.ApiKeyCreds).parameters)
+    for f in ("status", "size_matched", "original_size"):
+        assert f in pm.models.clob.account.OpenOrder.model_fields
+    for f in ("ok", "order_id", "making_amount", "taking_amount"):
+        assert f in pm.models.clob.order_response.AcceptedOrder.model_fields

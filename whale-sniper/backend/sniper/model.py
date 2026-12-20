@@ -1,8 +1,7 @@
 """Probability model.
 
-Layer 1  - baseline_p_up(): a vol-scaled "distance to the open" model:
-           P(up) = Phi( ln(S/S_open) / (sigma_per_sec * sqrt(seconds_left)) ).
-           This is the principled starting point for a 15-minute up/down contract.
+Layer 1  - baseline_p_up(): the markets resolve on the Chainlink 60-second TWAP at the end vs the start of the window, so the
+           baseline is P(TWAP_end >= TWAP_start) under a zero-drift diffusion, using the locked-in part of the final average.
 Layer 2  - Composite: a logistic blend of baseline logit and the signed 0..1 component scores
            (whale / momentum / inefficiency / technical / volume) using the configurable weights.
            Coefficients start from a PRIOR and are re-fit on recorded outcomes (fit_logistic).
@@ -17,13 +16,31 @@ import numpy as np
 from .util import norm_cdf, logit, sigmoid, clip
 
 
-def baseline_p_up(price: float, open_price: float, sigma_per_sec: float, remaining: float) -> float:
-    if not price or not open_price or price <= 0 or open_price <= 0:
+def baseline_z(price: float, ref: float, sigma_per_sec: float, remaining: float, known: float | None = None) -> float:
+    """z-score of  ln( E[TWAP_end] / TWAP_start ).
+
+    VERIFIED from the markets' own resolution text: they resolve Up iff the Chainlink 60-second TWAP at the END of the window is
+    >= the 60-second TWAP at its START (not spot-vs-open). With zero drift and relative vol sigma (per sqrt-second):
+      * remaining >= 60 : the whole averaging window is still ahead.  E[TWAP_end]=S,  Var = sigma^2 * (remaining - 40)
+      * remaining <  60 : the first (60-remaining)s of the average are already locked in (`known` = their contribution = sum/60).
+                          E[TWAP_end] = known + remaining/60 * S,  Var = sigma^2 * remaining^3 / 10800
+    """
+    if not price or not ref or price <= 0 or ref <= 0:
+        return 0.0
+    sigma = max(sigma_per_sec, 1e-7)
+    tau = max(remaining, 0.0)
+    if tau >= 60:
+        mean, var = price, sigma ** 2 * (tau - 40.0)
+    else:
+        k = known if known is not None else price * (60.0 - tau) / 60.0      # assume flat if the locked part is unknown
+        mean, var = k + tau / 60.0 * price, sigma ** 2 * tau ** 3 / 10800.0
+    return math.log(mean / ref) / math.sqrt(max(var, 1e-14))
+
+
+def baseline_p_up(price: float, ref: float, sigma_per_sec: float, remaining: float, known: float | None = None) -> float:
+    if not price or not ref:
         return 0.5
-    sigma_per_sec = max(sigma_per_sec, 1e-7)
-    denom = sigma_per_sec * math.sqrt(max(remaining, 1.0))
-    z = math.log(price / open_price) / denom
-    return clip(norm_cdf(z), 0.001, 0.999)
+    return clip(norm_cdf(baseline_z(price, ref, sigma_per_sec, remaining, known)), 0.001, 0.999)
 
 
 COMPONENTS = ["whale", "momentum", "inefficiency", "technical", "volume"]

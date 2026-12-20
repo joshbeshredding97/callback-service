@@ -17,7 +17,7 @@ def rows(n, win_frac, price=0.5, size=100, asset_slug="btc-updown-15m-", legs=1,
         cost = price * size
         for leg in range(legs):
             out.append({"slug": f"{asset_slug}{i}", "conditionId": f"c{i}", "avgPrice": price, "totalBought": size,
-                        "realizedPnl": (size - cost) if w else -cost, "timestamp": t0 + i * 900})
+                        "realizedPnl": (size - cost) if w else -cost, "timestamp": t0 + i * 900, "outcomeIndex": leg})
     return out
 
 

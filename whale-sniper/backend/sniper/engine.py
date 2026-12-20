@@ -12,7 +12,7 @@ import httpx
 from .config import Env, Config
 from .db import DB
 from .feeds import PriceFeed
-from .polymarket import Gamma, DataAPI, ClobStream, RTDS, Market, OrderBook, fetch_book
+from .polymarket import Gamma, DataAPI, ClobStream, Market, OrderBook, fetch_book
 from .whales import WhaleTracker
 from .signals import Ctx, Decision, evaluate
 from .model import Composite, IsotonicCalibrator, fit_composite, brier, reliability
@@ -41,7 +41,6 @@ class Engine:
         self.gamma = Gamma(env, self.http)
         self.data = DataAPI(env, self.http)
         self.clob = ClobStream(env)
-        self.rtds = RTDS(env, self.feed)
         self.whales = WhaleTracker(self.db, self.data, self.gamma, self.cfg)
         self.notify = Notifier(env, self.db)
         self.risk = Risk(self.db, self.cfg)
@@ -67,7 +66,7 @@ class Engine:
 
     # =============================================================== lifecycle
     async def start(self) -> None:
-        loops = [self.feed_loop, self.binance_ws_loop, self.rtds.run, self.clob.run, self.discovery_loop, self.whale_loop,
+        loops = [self.feed_loop, self.binance_ws_loop, self.clob.run, self.discovery_loop, self.whale_loop,
                  self.decision_loop, self.settle_loop, self.reconcile_loop, self.calibration_loop, self.watchdog_loop]
         for fn in loops:
             self.tasks.append(asyncio.create_task(self._guard(fn)))
@@ -96,6 +95,11 @@ class Engine:
         self.db.kv_set("config", self.cfg.to_dict())
 
     # =============================================================== mode helpers
+    def fees(self, m: Market) -> tuple[float, float]:
+        """Taker fee (rate, exponent) for a market: the live Gamma schedule, else the Config fallback."""
+        fr, fe = self.cfg.fee_for(m.asset)
+        return (m.fee_rate if m.fee_rate is not None else fr), (m.fee_exp if m.fee_exp is not None else fe)
+
     def exec_kind(self) -> tuple[str, str]:
         """('paper'|'live', note). Live money only when mode != paper AND the env gate is open AND credentials exist."""
         if self.cfg.mode == "paper":
@@ -168,9 +172,13 @@ class Engine:
             await asyncio.sleep(15)
 
     async def whale_loop(self):
+        refresh_task: asyncio.Task | None = None
         while True:
             try:
-                await self.whales.refresh_universe()
+                if refresh_task is None or refresh_task.done():          # universe rebuild runs in the background (minutes) so trade polling never stalls
+                    if refresh_task is not None and refresh_task.exception():
+                        log.warning("universe refresh failed: %s", refresh_task.exception())
+                    refresh_task = asyncio.create_task(self.whales.refresh_universe())
                 active = {m.condition_id for m in self.markets.values() if m.start_ts - 60 <= time.time() < m.end_ts}
                 for m in [m for m in self.markets.values() if m.condition_id in active]:
                     rows = await self.data.market_trades(m.condition_id, 200)
@@ -214,16 +222,23 @@ class Engine:
         return v30 / base if base > 0 else 1.0
 
     def _capture_open(self, m: Market) -> None:
+        """Reference = 60-second TWAP of the underlying over [start-60, start] (the market compares the final 60s TWAP to it).
+        Needs >=30 one-second samples in that minute, i.e. the bot must have been running before the window opened."""
         if m.open_price or time.time() < m.start_ts:
             return
-        hist = self.feed.history[m.asset]
-        best = None
-        for ts, p in hist:
-            if ts <= m.start_ts + 3 and m.start_ts - ts <= 4:
-                best = p
-        if best:
-            m.open_price = best
-            self.db.execute("UPDATE markets SET open_price=? WHERE slug=?", (best, m.slug))
+        xs = [p for ts, p in self.feed.history[m.asset] if m.start_ts - 60 <= ts <= m.start_ts]
+        if len(xs) >= 30:
+            m.open_price = float(np.mean(xs))
+            self.db.execute("UPDATE markets SET open_price=? WHERE slug=?", (m.open_price, m.slug))
+
+    def _known_twap(self, m: Market, now: float) -> float | None:
+        """Locked-in contribution (sum/60) of the final 60s TWAP once the last minute has begun."""
+        if m.end_ts - now >= 60:
+            return None
+        xs = [p for ts, p in self.feed.history[m.asset] if m.end_ts - 60 <= ts <= now]
+        if len(xs) < 5:
+            return None
+        return float(np.mean(xs)) * (60.0 - (m.end_ts - now)) / 60.0
 
     def build_ctx(self, m: Market) -> Ctx | None:
         price = self.feed.price(m.asset)
@@ -234,8 +249,9 @@ class Engine:
             mh.append((now, ub.mid))
             del mh[:-120]
         mid20 = next((p for ts, p in reversed(mh) if now - ts >= 20), None)
-        src = "chainlink" if (self.feed.px[m.asset].get("chainlink") and now - self.feed.px[m.asset]["chainlink"][1] < 15) else "exchange"
-        return Ctx(asset=m.asset, slug=m.slug, now=now, start_ts=m.start_ts, end_ts=m.end_ts, open_price=m.open_price, price=price,
+        src = "exchange"          # Chainlink's price topics need the user's own Chainlink key (PolyBolt) - not wired in; TWAP is derived from exchange spot
+        fr, fe = self.fees(m)
+        return Ctx(fee_rate=fr, fee_exp=fe, known_twap=self._known_twap(m, now), asset=m.asset, slug=m.slug, now=now, start_ts=m.start_ts, end_ts=m.end_ts, open_price=m.open_price, price=price,
                    candles=self.feed.candles[m.asset], up_bid=ub.best_bid if ub else None, up_ask=ub.best_ask if ub else None,
                    dn_bid=db_.best_bid if db_ else None, dn_ask=db_.best_ask if db_ else None,
                    up_depth_usd=ub.ask_depth_usd() if ub else 0.0, dn_depth_usd=db_.ask_depth_usd() if db_ else 0.0,
@@ -348,17 +364,18 @@ class Engine:
             limit = min(d.max_price or 0.0, round(d.ask + book.tick, 4))
             if limit <= 0 or d.ask > (d.max_price or 0):
                 return {"ok": False, "error": "ask above max acceptable price"}
-            fee_ps = taker_fee_per_share(limit, self.cfg.fee_rate, self.cfg.fee_exponent)
+            fr, fe = self.fees(m)
+            fee_ps = taker_fee_per_share(limit, fr, fe)
             shares = math.floor(usd / (limit + fee_ps) * 100) / 100
             if shares < m.min_size:
                 return {"ok": False, "error": f"size {shares} below market minimum {m.min_size}"}
             ins = self.db.execute("INSERT OR IGNORE INTO positions(key,mode,slug,asset,side,token,entry_price,shares,cost,fee,status,opened_ts,meta) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                                  (key, kind, m.slug, m.asset, d.side, m.token_for(d.side), limit, 0, 0, 0, "pending", time.time(),
+                                  (key, kind, m.slug, m.asset, d.side, m.asset_for(d.side), limit, 0, 0, 0, "pending", time.time(),
                                    json.dumps({"p_side": d.p_side, "edge": d.edge, "score": d.score, "components": d.components, "ask_at_signal": d.ask, "p_base": d.p_base})))
             if ins.rowcount == 0:
                 return {"ok": False, "error": "duplicate order prevented"}
             broker = self.live if kind == "live" else self.paper
-            fill: Fill = await broker.buy(m.token_for(d.side), limit, shares, book)
+            fill: Fill = await broker.buy(m.asset_for(d.side), limit, shares, book, fr, fe)
             return await self._apply_fill(key, m, d, fill)
         finally:
             self.inflight.discard(key)
@@ -455,13 +472,14 @@ class Engine:
             try:
                 for p in self.db.query("SELECT * FROM positions WHERE status IN ('pending','unconfirmed') AND mode='live' AND opened_ts<?", (time.time() - 5,)):
                     m = self.markets.get(p["slug"])
+                    fr, fe = self.fees(m) if m else self.cfg.fee_for(p["asset"])
                     if p["order_id"]:
-                        fill = await self.live.confirm(p["order_id"], p["token"])
+                        fill = await self.live.confirm(p["order_id"], p["entry_price"], fr, fe)
                     else:
                         fill = Fill("unconfirmed", detail="order id unknown")
                         held = await self.live.share_balance(p["token"])   # independent check: do we hold shares?
                         if held and held > 0.01:
-                            fill = Fill("filled", held, p["entry_price"], held * taker_fee_per_share(p["entry_price"], self.cfg.fee_rate, self.cfg.fee_exponent), "", "inferred from token balance")
+                            fill = Fill("filled", held, p["entry_price"], held * taker_fee_per_share(p["entry_price"], fr, fe), "", "inferred from token balance")
                         elif held == 0 and time.time() - p["opened_ts"] > 120:
                             fill = Fill("none", detail="no order id and no token balance after 120s")
                     if fill.status != "unconfirmed":
@@ -572,7 +590,7 @@ class Engine:
             c = self.whales.consensus(m.condition_id, ub.best_ask if ub else None, db_.best_ask if db_ else None)
             mk.append({**m.public(), "remaining": max(0, m.end_ts - now), "active": m.start_ts <= now < m.end_ts, "price": p,
                        "move_pct": ((p / m.open_price - 1) * 100) if (p and m.open_price) else None,
-                       "up": ub.summary() if ub else None, "down": db_.summary() if db_ else None,
+                       "fee_rate": self.fees(m)[0], "up": ub.summary() if ub else None, "down": db_.summary() if db_ else None,
                        "implied_up": ub.mid if ub else None, "decision": d.public() if d else None,
                        "whale": {k: (round(v, 3) if isinstance(v, float) else v) for k, v in c.items()}})
         pos = self.db.query("SELECT * FROM positions ORDER BY id DESC LIMIT 100")
@@ -584,7 +602,7 @@ class Engine:
         return {
             "ts": now, "version": "1.0.0", "running": self.cfg.running, "mode": self.cfg.mode, "exec_kind": kind, "exec_note": note,
             "kill": self.risk.kill, "halted": self.risk.halted, "config": self.cfg.to_dict(),
-            "health": {"clob_ws": self.clob.connected, "rtds": self.rtds.connected, "feeds": self.feed.healthy, "candle_src": self.feed.candle_src,
+            "health": {"clob_ws": self.clob.connected, "feeds": self.feed.healthy, "candle_src": self.feed.candle_src,
                        "whales": self.whales.status, "wallets_scored": len(self.whales.stats), "calibrated": self.calib.ready,
                        "calib_markets": self.calib.n_markets, "calib_needed": self.calib.MIN_MARKETS, "live_gate": bool(self.env.live_trading_enabled),
                        "live_blocked": self.live_blocked() if self.env.live_trading_enabled else None, "last_error": self.last_error, "uptime": now - self.started},

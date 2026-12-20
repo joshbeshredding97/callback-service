@@ -33,14 +33,13 @@ def sigmoid(x: float) -> float:
     return e / (1.0 + e)
 
 
-def taker_fee_per_share(price: float, fee_rate: float, exponent: float) -> float:
-    """Polymarket taker-fee shape for fee-enabled crypto markets:
-    fee = shares * p * rate * (p * (1 - p)) ** exponent.
-    Defaults live in Config (rate 0.25, exponent 2 => ~1.56% of notional at p=0.5).
-    These are CONFIGURABLE ASSUMPTIONS - verify against current Polymarket docs.
-    """
+def taker_fee_per_share(price: float, fee_rate: float, exponent: float = 1.0) -> float:
+    """Polymarket taker fee per share (USDC), from the official fee docs and each market's Gamma `feeSchedule`:
+        fee = shares * rate * (p * (1 - p)) ** exponent        (exponent is 1 for the 15-minute up/down markets)
+    BTC 15m: rate 0.05 -> 1.25c/share at p=0.50 (verified against the published 100-share fee table).  SOL 15m: rate 0.01.
+    Makers pay nothing. Per-market values are read live from Gamma; Config holds only fallbacks."""
     p = clip(price, 0.0, 1.0)
-    return p * fee_rate * (p * (1 - p)) ** exponent
+    return fee_rate * (p * (1 - p)) ** exponent
 
 
 def fmt_ts(ts: float) -> str:

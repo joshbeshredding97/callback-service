@@ -73,7 +73,6 @@ function Header({ s, conn }) {
         <span className={`chip ${real ? 'r' : 'b'}`}>{real ? 'REAL MONEY' : 'SIMULATED'}</span>
         {Object.entries(s.prices).map(([a, p]) => <span key={a} className="chip mono">{a} ${f(p.price, a === 'BTC' ? 0 : 2)}</span>)}
         <span className={`chip ${s.health.clob_ws ? 'g' : 'r'}`}>CLOB WS</span>
-        <span className={`chip ${s.health.rtds ? 'g' : 'y'}`}>Chainlink</span>
       </div>
       {s.kill && <div className="banner halt">🛑 EMERGENCY SHUTDOWN active — press START to re-arm.</div>}
       {s.halted && <div className="banner halt">⛔ {s.halted}</div>}
@@ -97,7 +96,7 @@ function Markets({ s }) {
         return (
           <div className="card" key={m.slug}>
             <h3><span>{m.asset} · 15m {m.active ? '' : '(next)'}</span><span className="mono">{m.active ? mmss(rem) : `starts ${mmss(m.start - now)}`}</span></h3>
-            <div className="row"><span className="mut">Open → Now</span><span className="mono">{f(m.open_price, 2)} → {f(m.price, 2)} <b className={cls(m.move_pct)}>{m.move_pct === null ? '' : `${m.move_pct >= 0 ? '+' : ''}${f(m.move_pct, 3)}%`}</b></span></div>
+            <div className="row"><span className="mut">Ref TWAP → Now</span><span className="mono">{f(m.open_price, 2)} → {f(m.price, 2)} <b className={cls(m.move_pct)}>{m.move_pct === null ? '' : `${m.move_pct >= 0 ? '+' : ''}${f(m.move_pct, 3)}%`}</b></span></div>
             <div className="px">
               <div><div className="up"><b>UP</b></div><div className="big mono">{f(m.up?.ask)}</div><small className="mut">bid {f(m.up?.bid)} · mid {f(m.up?.mid)}</small></div>
               <div><div className="dn"><b>DOWN</b></div><div className="big mono">{f(m.down?.ask)}</div><small className="mut">bid {f(m.down?.bid)} · mid {f(m.down?.mid)}</small></div>
@@ -144,9 +143,9 @@ function Whales({ s }) {
         <h3><span>{all ? `Top ${all.length}` : 'Top 10'} wallets (verified results only)</span>
           <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { setAll((await api('/api/whales?n=100')).top) } finally { setBusy(false) } }}>Load top 100</button></h3>
         <div className="scroll"><table>
-          <thead><tr><th>#</th><th>Wallet</th><th>Score</th><th>Win%</th><th>Wilson</th><th>n</th><th>PnL</th><th>ROI</th><th>Avg $</th><th>Entry</th><th>Recent</th><th>BTC</th><th>SOL</th></tr></thead>
+          <thead><tr><th>#</th><th>Wallet</th><th>Score</th><th>Win%</th><th>t-stat</th><th>n</th><th>PnL</th><th>ROI</th><th>Avg $</th><th>Entry</th><th>Recent</th><th>BTC</th><th>SOL</th></tr></thead>
           <tbody>{rows.map((w) => (
-            <tr key={w.wallet}><td>{w.rank}</td><td>{w.name || short(w.wallet)}</td><td>{f(w.score, 0)}</td><td>{pct(w.win_rate, 0)}</td><td>{pct(w.wilson_lb, 0)}</td><td>{w.n}</td><td className={cls(w.pnl)}>{usd(w.pnl)}</td><td className={cls(w.roi)}>{pct(w.roi, 0)}</td><td>{f(w.avg_size, 0)}</td><td>{f(w.avg_entry)}</td><td>{pct(w.recent_wr, 0)}</td><td>{pct(w.btc_wr, 0)}/{w.btc_n}</td><td>{pct(w.sol_wr, 0)}/{w.sol_n}</td></tr>
+            <tr key={w.wallet}><td>{w.rank}</td><td>{w.name || short(w.wallet)}</td><td>{f(w.score, 0)}</td><td>{pct(w.win_rate, 0)}</td><td>{f(w.tstat, 1)}</td><td>{w.n}</td><td className={cls(w.pnl)}>{usd(w.pnl)}</td><td className={cls(w.roi)}>{pct(w.roi, 0)}</td><td>{f(w.avg_size, 0)}</td><td>{f(w.avg_entry)}</td><td>{pct(w.recent_wr, 0)}</td><td>{pct(w.btc_wr, 0)}/{w.btc_n}</td><td>{pct(w.sol_wr, 0)}/{w.sol_n}</td></tr>
           ))}</tbody>
         </table></div>
         {rows.length === 0 && <div className="mut">No wallets scored yet — the first universe build takes a few minutes after start (needs Data API access).</div>}
@@ -307,10 +306,9 @@ function Controls({ s }) {
       <div className="card">
         <h3><span>Health</span></h3>
         <div className="row"><span className="mut">CLOB websocket</span><b className={s.health.clob_ws ? 'up' : 'dn'}>{s.health.clob_ws ? 'connected' : 'down'}</b></div>
-        <div className="row"><span className="mut">Chainlink (RTDS)</span><b className={s.health.rtds ? 'up' : 'warn'}>{s.health.rtds ? 'connected' : 'exchange fallback'}</b></div>
+        <div className="row"><span className="mut">Settlement price source</span><b className="warn">exchange-derived TWAP</b></div>
         <div className="row"><span className="mut">Candles from</span><span>{Object.values(s.health.candle_src).join(', ') || '–'}</span></div>
-        {Object.entries(s.prices).map(([a, p]) => <div className="row" key={a}><span className="mut">{a} basis (Chainlink−exch)</span><span>{p.basis_bps === null ? '–' : `${f(p.basis_bps, 1)} bps`}</span></div>)}
-        <div className="row"><span className="mut">Live gate (.env)</span><b className={s.health.live_gate ? 'warn' : ''}>{s.health.live_gate ? 'OPEN' : 'closed'}</b></div>
+                <div className="row"><span className="mut">Live gate (.env)</span><b className={s.health.live_gate ? 'warn' : ''}>{s.health.live_gate ? 'OPEN' : 'closed'}</b></div>
         {s.health.live_blocked && <div className="reasons">Live blocked: {s.health.live_blocked}</div>}
         {s.health.last_error && <div className="reasons dn">last error: {s.health.last_error}</div>}
         <button className="btn" style={{ marginTop: 8 }} onClick={async () => { await api('/api/test-notification', { method: 'POST' }); setMsg('test notification sent') }}>Send test alert</button>{' '}

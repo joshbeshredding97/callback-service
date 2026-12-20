@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import indicators as ind
-from .model import baseline_p_up, Composite, IsotonicCalibrator, COMPONENTS
+from .model import baseline_p_up, baseline_z, Composite, IsotonicCalibrator, COMPONENTS
 from .util import clip, taker_fee_per_share, logit
 
 
@@ -39,6 +39,9 @@ class Ctx:
     price_source: str = "exchange"
     book_age: float = 0.0
     accepting: bool = True
+    fee_rate: float = 0.05                           # taker fee schedule of THIS market (Gamma feeSchedule)
+    fee_exp: float = 1.0
+    known_twap: float | None = None                  # locked-in part of the final 60s TWAP (sum/60) when remaining < 60
     flash_lag: float = 20.0                          # seconds between 'now' and the *_ago reference values
     cache: dict = field(default_factory=dict)        # memo for weight-independent features (backtest speed)
 
@@ -151,7 +154,8 @@ def evaluate(ctx: Ctx, cfg, composite: Composite, calib: IsotonicCalibrator) -> 
         return d
     sigma = sigma_per_sec(ctx)
     d.sigma = sigma
-    d.p_base = baseline_p_up(ctx.price, ctx.open_price, sigma, ctx.remaining)
+    d.p_base = baseline_p_up(ctx.price, ctx.open_price, sigma, ctx.remaining, ctx.known_twap)
+    z_base = baseline_z(ctx.price, ctx.open_price, sigma, ctx.remaining, ctx.known_twap)
 
     def mid(b, a):
         return (b + a) / 2 if (b is not None and a is not None) else (a if a is not None else b)
@@ -184,7 +188,7 @@ def evaluate(ctx: Ctx, cfg, composite: Composite, calib: IsotonicCalibrator) -> 
         if ask is None:
             continue
         cost = ask + cfg.slippage_buffer
-        fee = taker_fee_per_share(ask, cfg.fee_rate, cfg.fee_exponent)
+        fee = taker_fee_per_share(ask, ctx.fee_rate, ctx.fee_exp)
         ev = p - cost - fee
         edge = ev / (cost + fee)
         if best is None or ev > best[0]:
@@ -203,7 +207,7 @@ def evaluate(ctx: Ctx, cfg, composite: Composite, calib: IsotonicCalibrator) -> 
     c = min(cfg.max_entry_price, 0.99)
     d.max_price = None
     while c >= cfg.min_entry_price:
-        f = taker_fee_per_share(c, cfg.fee_rate, cfg.fee_exponent)
+        f = taker_fee_per_share(c, ctx.fee_rate, ctx.fee_exp)
         if (d.p_side - c - cfg.slippage_buffer - f) / (c + cfg.slippage_buffer + f) >= need_edge:
             d.max_price = round(c, 2)
             break
@@ -245,14 +249,14 @@ def evaluate(ctx: Ctx, cfg, composite: Composite, calib: IsotonicCalibrator) -> 
     if lm:
         if ctx.remaining < cfg.lm_cutoff:
             R.append(f"last-minute cutoff ({cfg.lm_cutoff}s)")
-        dist = abs(math.log(ctx.price / ctx.open_price)) / (sigma * math.sqrt(max(ctx.remaining, 1)))
+        dist = abs(z_base)
         if dist < cfg.lm_min_sigma_dist:
             R.append(f"last-minute: distance {dist:.2f}σ < {cfg.lm_min_sigma_dist}σ")
         if (ctx.price > ctx.open_price) != (d.side == "UP"):
             R.append("last-minute: trade opposes current price vs open")
-        tol = 5e-4 if ctx.price_source != "chainlink" else 1e-4
-        if abs(ctx.price - ctx.open_price) / ctx.open_price < tol:
-            R.append("last-minute: too close to open for feed differences")
+        tol = 3e-4 if ctx.price_source != "chainlink" else 1e-4     # exchange-derived TWAP can differ from Chainlink's
+        if abs(math.log(ctx.price / ctx.open_price)) < tol:
+            R.append("last-minute: too close to reference TWAP for feed differences")
     if ctx.basis_bps is not None and abs(ctx.basis_bps) > 25:
         R.append(f"chainlink/exchange basis {ctx.basis_bps:.0f}bps")
     d.tradeable = not R

@@ -80,7 +80,7 @@ async def collect(env: Env, db: DB, windows: int = 200, assets=("BTC", "SOL"), w
                     stats["resolved"] += 1
                     db.execute("INSERT OR REPLACE INTO markets(slug,asset,condition_id,up_token,down_token,start_ts,end_ts,open_price,outcome,meta) VALUES(?,?,?,?,?,?,?,?,?,?)",
                                (slug, a, m.condition_id, m.up_token, m.down_token, m.start_ts, m.end_ts, None, m.resolved, None))
-                    ph = await fetch_price_history(env, http, m.up_token, m.start_ts - 60, m.end_ts + 60, 1)
+                    ph = await fetch_price_history(env, http, m.up_token, m.start_ts - 60, m.end_ts + 60, 60)
                     db.executemany("INSERT OR REPLACE INTO price_hist(token,ts,p) VALUES(?,?,?)", [(m.up_token, t, p) for t, p in ph])
                     stats["price_points"] += len(ph)
                     if with_trades and m.condition_id:

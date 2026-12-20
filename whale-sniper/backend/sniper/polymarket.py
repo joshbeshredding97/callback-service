@@ -125,9 +125,13 @@ class Market:
     tick: float = 0.01
     min_size: float = 5.0
     neg_risk: bool = False
-    open_price: float | None = None     # underlying price recorded at window start (Chainlink preferred)
+    open_price: float | None = None     # REFERENCE = 60s TWAP of the underlying over [start-60, start] (what the market compares the final TWAP to)
     accepting: bool = True
     resolved: str | None = None         # 'UP' | 'DOWN'
+    fee_rate: float | None = None       # from Gamma feeSchedule (BTC 0.05, SOL 0.01); None -> Config fallback
+    fee_exp: float | None = None
+    up_asset: str = ""                  # trading ids: V2 markets trade on position ids (equal to the clob token ids on these markets)
+    down_asset: str = ""
 
     @property
     def remaining(self) -> float:
@@ -139,6 +143,10 @@ class Market:
 
     def token_for(self, side: str) -> str:
         return self.up_token if side == "UP" else self.down_token
+
+    def asset_for(self, side: str) -> str:
+        """Id to trade (V2 position id; falls back to the CLOB token id)."""
+        return (self.up_asset if side == "UP" else self.down_asset) or self.token_for(side)
 
     def public(self) -> dict:
         return {"asset": self.asset, "slug": self.slug, "start": self.start_ts, "end": self.end_ts, "question": self.question,
@@ -174,6 +182,21 @@ def parse_gamma_market(asset: str, j: dict) -> Market | None:
                tick=float(j.get("orderPriceMinTickSize") or 0.01), min_size=float(j.get("orderMinSize") or 5),
                neg_risk=bool(j.get("negRisk", False)),
                accepting=bool(j.get("acceptingOrders", True)) and not j.get("closed", False))
+    fs = j.get("feeSchedule") or {}
+    if fs.get("rate") is not None:
+        m.fee_rate, m.fee_exp = float(fs["rate"]), float(fs.get("exponent", 1))
+    raw, pos = j.get("positionIds"), None
+    if isinstance(raw, str):
+        for parse in (json.loads, __import__("ast").literal_eval):       # Gamma sends a python-repr list for this field
+            try:
+                pos = parse(raw)
+                break
+            except Exception:
+                pass
+    elif isinstance(raw, list):
+        pos = raw
+    if isinstance(pos, (list, tuple)) and len(pos) == 2:
+        m.up_asset, m.down_asset = str(pos[iu]), str(pos[idn])
     prices = [float(x) for x in _jl(j.get("outcomePrices"))] if j.get("outcomePrices") else []
     if j.get("closed") and len(prices) == 2:
         m.resolved = "UP" if prices[iu] > 0.99 else "DOWN" if prices[idn] > 0.99 else None
@@ -217,88 +240,166 @@ class Gamma:
 
 
 # ---------------------------------------------------------------- data api
+_TIME_RANGE = __import__("re").compile(r"(\d{1,2}):(\d{2})\s*(AM|PM)\s*-\s*(\d{1,2}):(\d{2})\s*(AM|PM)", __import__("re").I)
+
+
+def _minutes(h: str, m: str, ap: str) -> int:
+    return ((int(h) % 12) + (12 if ap.upper() == "PM" else 0)) * 60 + int(m)
+
+
 def _is_updown15(row: dict) -> str | None:
-    s = (row.get("slug") or row.get("eventSlug") or "").lower()
+    """'BTC' | 'SOL' for 15-minute up/down markets, else None.
+    Polymarket also lists 5-minute (btc-updown-5m-*) and other-duration markets with near-identical titles, so when a slug is present it alone decides."""
+    s = (row.get("slug") or row.get("event_slug") or row.get("eventSlug") or "").lower()
     for a, pre in SLUG_PREFIX.items():
         if s.startswith(pre):
             return a
-    t = (row.get("title") or "").lower()
-    if "up or down" in t:
-        if "bitcoin" in t:
-            return "BTC"
-        if "solana" in t:
-            return "SOL"
+    if s:
+        return None
+    t = row.get("title") or ""
+    mt = _TIME_RANGE.search(t)
+    if "up or down" in t.lower() and mt:
+        dur = (_minutes(*mt.group(4, 5, 6)) - _minutes(*mt.group(1, 2, 3))) % 1440
+        if dur == 15:
+            tl = t.lower()
+            return "BTC" if "bitcoin" in tl else "SOL" if "solana" in tl else None
     return None
 
 
 class DataAPI:
+    """Polymarket Data API **v2** (v1 was retired: it answers 410 Gone). Envelope: {"data": [...], "pagination": {...}}.
+    Verified live against https://data-api.polymarket.com/v2/openapi.json (cursor-only pagination, snake_case fields)."""
+
     def __init__(self, env: Env, client: httpx.AsyncClient):
         self.env, self.http = env, client
+        self.base = env.data_url.rstrip("/") + "/v2"
 
     async def _get(self, path: str, **params):
-        for attempt in range(3):
-            r = await self.http.get(self.env.data_url + path, params=params)
-            if r.status_code == 429:
-                await asyncio.sleep(1.5 * (attempt + 1))
+        params = {k: v for k, v in params.items() if v is not None}
+        for attempt in range(4):
+            r = await self.http.get(self.base + path, params=params)
+            if r.status_code in (429, 503):
+                await asyncio.sleep(min(float(r.headers.get("Retry-After", 1.5 * (attempt + 1))), 10))
                 continue
             r.raise_for_status()
             return r.json()
-        raise RuntimeError("data-api rate limited")
+        raise RuntimeError(f"data-api {path}: rate limited / unavailable")
 
-    async def market_trades(self, condition_id: str, limit: int = 500) -> list[dict]:
-        j = await self._get("/trades", market=condition_id, limit=limit, takerOnly="false")
-        return j if isinstance(j, list) else []
+    async def market_trades(self, condition_id: str, limit: int = 1000) -> list[dict]:
+        j = await self._get("/trades", condition=condition_id, limit=min(limit, 1000), taker_only="false")
+        return j.get("data") or []
 
-    async def closed_positions(self, wallet: str, max_rows: int = 500) -> list[dict]:
-        rows: list[dict] = []
-        off = 0
-        while len(rows) < max_rows:
-            try:
-                j = await self._get("/closed-positions", user=wallet, limit=50, offset=off)
-            except Exception as e:
-                log.debug("closed-positions %s: %s", wallet, e)
-                break
-            if not j:
-                break
-            rows += j
-            if len(j) < 50:
-                break
-            off += 50
-        return rows
+    async def resolved_positions(self, wallet: str, max_rows: int = 300, window_days: int = 14) -> tuple[list[dict], bool]:
+        """A wallet's RESOLVED 'Up or Down' positions, newest first, as (rows, complete).
 
-    async def leaderboard(self, period: str = "WEEK", limit: int = 50) -> list[dict]:
-        for path in ("/v1/leaderboard",):
-            try:
-                j = await self._get(path, category="CRYPTO", timePeriod=period, orderBy="PNL", limit=limit)
-                if isinstance(j, list):
-                    return j
-            except Exception as e:
-                log.debug("leaderboard fail: %s", e)
-        return []
+        IMPORTANT (found by checking live data): `status=CLOSED` alone is survivorship-biased - positions held to a loss are never
+        'closed'; they sit as unredeemed worthless tokens under `status=REDEEMABLE`. One top-ranked wallet showed 95/95 wins in CLOSED
+        but a true 45.6% win rate once REDEEMABLE was included. Both sets are therefore fetched.
+        Unbounded REDEEMABLE queries time out (503) for heavy wallets, so queries are time-bounded (`start=`).
+        FAIL CLOSED: if either status errors out, `complete` is False and the caller must treat the wallet as unverified -
+        scoring on the CLOSED half alone would silently reintroduce the survivorship bias.
+        If a status is truncated at `max_rows`, rows older than that status's oldest row are dropped from the other one so
+        both cover the same period. Pagination must re-send `user` with the cursor (a bare cursor is rejected with 400)."""
+        start = int(time.time()) - window_days * 86400
+        per_status: dict[str, list[dict]] = {}
+        floors: list[float] = []
+        complete = True
+        for status in ("CLOSED", "REDEEMABLE"):
+            rows: list[dict] = []
+            cursor = None
+            truncated = False
+            while True:
+                params = {"user": wallet, "status": status, "title": "Up or Down", "sort_by": "TIMESTAMP", "limit": 100, "start": start}
+                if cursor:
+                    params["cursor"] = cursor
+                try:
+                    j = await self._get("/positions", **params)
+                except Exception as e:
+                    log.debug("positions %s %s: %s", wallet, status, e)
+                    complete = False
+                    break
+                rows += j.get("data") or []
+                pg = j.get("pagination") or {}
+                cursor = pg.get("next_cursor")
+                if not pg.get("has_more") or not cursor:
+                    break
+                if len(rows) >= max_rows:
+                    truncated = True
+                    break
+            per_status[status] = rows
+            if truncated and rows:
+                tss = [t for t in (norm_position(r) for r in rows) if t and t["ts"] > 0]
+                if tss:
+                    floors.append(min(t["ts"] for t in tss))
+        floor = max(floors) if floors else 0.0
+        out: list[dict] = []
+        for rows in per_status.values():
+            for r in rows:
+                n = norm_position(r)
+                if floor and n and n["ts"] and n["ts"] < floor:
+                    continue
+                out.append(r)
+        return out, complete
+
+    closed_positions = resolved_positions      # backwards-compatible name
+
+    async def leaderboard(self, period: str = "week", limit: int = 50) -> list[dict]:
+        try:
+            j = await self._get("/leaderboard", time_period=period.lower(), category="crypto", sort_by="PNL", limit=limit)
+            return j.get("data") or []
+        except Exception as e:
+            log.debug("leaderboard fail: %s", e)
+            return []
 
     async def positions(self, wallet: str) -> list[dict]:
-        j = await self._get("/positions", user=wallet, limit=200, sizeThreshold=1)
-        return j if isinstance(j, list) else []
+        j = await self._get("/positions", user=wallet, limit=100)
+        return j.get("data") or []
+
+
+def _g(row: dict, *names, default=None):
+    for n in names:
+        if row.get(n) is not None:
+            return row[n]
+    return default
 
 
 def parse_trade(row: dict) -> dict | None:
-    """Normalise a Data API trade row. Returns None if not a BTC/SOL 15m up/down trade."""
+    """Normalise a Data API trade row (v2 snake_case, v1 camelCase also accepted).
+    Returns None if it is not a BTC/SOL 15m up/down trade."""
     asset = _is_updown15(row)
     if not asset:
         return None
     try:
         price, size = float(row["price"]), float(row["size"])
-        wallet = (row.get("proxyWallet") or "").lower()
+        wallet = str(_g(row, "proxy_wallet", "proxyWallet", default="")).lower()
         ts = float(row["timestamp"])
         ts = ts / 1000 if ts > 1e12 else ts
-        oi = row.get("outcomeIndex")
+        oi = _g(row, "outcome_index", "outcomeIndex")
         if oi is None:
             oi = 0 if str(row.get("outcome", "")).lower() == "up" else 1
-        uid = f'{row.get("transactionHash", "")}:{row.get("asset", "")}:{wallet}:{price}:{size}'
-        return {"uid": uid, "wallet": wallet, "ts": ts, "condition_id": row.get("conditionId", ""), "slug": row.get("slug", ""),
-                "asset": asset, "token": str(row.get("asset", "")), "side": str(row.get("side", "")).upper(),
+        token = str(_g(row, "token_id", "asset", default=""))
+        uid = f'{_g(row, "transaction_hash", "transactionHash", default="")}:{token}:{wallet}:{price}:{size}:{ts}'
+        return {"uid": uid, "wallet": wallet, "ts": ts, "condition_id": _g(row, "condition_id", "conditionId", default=""), "slug": row.get("slug", ""),
+                "asset": asset, "token": token, "side": str(row.get("side", "")).upper(),
                 "outcome_idx": int(oi), "price": price, "size": size, "usd": price * size, "name": row.get("name") or row.get("pseudonym") or ""}
     except Exception:
+        return None
+
+
+def norm_position(r: dict) -> dict | None:
+    """Normalise a CLOSED position row (v2) to {asset, cid, cost, pnl, ts, avg_price}.
+    NOTE (verified live): `total_cost_usdc` is NOT the cost basis; cost = avg_price * total_size (reconciles with realized_pnl)."""
+    asset = _is_updown15(r)
+    if not asset:
+        return None
+    try:
+        avg = float(_g(r, "avg_price", "avgPrice", default=0))
+        size = float(_g(r, "total_size", "totalBought", default=0))
+        pnl = float(_g(r, "total_pnl", "realized_pnl", "realizedPnl", default=0))     # total_pnl covers unredeemed losers (realized is ~0 for them)
+        ts = float(_g(r, "last_event_at", "timestamp", default=0) or 0)
+        ts = ts / 1000 if ts > 1e12 else ts
+        return {"asset": asset, "cid": _g(r, "condition_id", "conditionId"), "oi": _g(r, "outcome_index", "outcomeIndex"), "cost": avg * size, "pnl": pnl, "ts": ts, "avg_price": avg, "shares": size}
+    except (TypeError, ValueError):
         return None
 
 
@@ -384,58 +485,6 @@ class ClobStream:
             await asyncio.sleep(2)
 
 
-class RTDS:
-    """Polymarket real-time data socket: Chainlink price stream (the 15m markets' settlement source)."""
-
-    SYMS = {"BTC": "btc/usd", "SOL": "sol/usd"}
-
-    def __init__(self, env: Env, feed):
-        self.env, self.feed = env, feed
-        self.connected = False
-
-    def handle(self, msg: dict) -> None:
-        if msg.get("topic") != "crypto_prices_chainlink":
-            return
-        p = msg.get("payload") or {}
-        sym = str(p.get("symbol", "")).lower()
-        for a, s in self.SYMS.items():
-            if sym == s and p.get("value") is not None:
-                ts = p.get("timestamp")
-                ts = ts / 1000 if ts and ts > 1e12 else None
-                self.feed.set_price(a, "chainlink", float(p["value"]), ts or time.time())
-
-    async def run(self) -> None:
-        while True:
-            try:
-                async with websockets.connect(self.env.rtds_ws, ping_interval=None, open_timeout=10) as ws:
-                    self.connected = True
-                    subs = [{"topic": "crypto_prices_chainlink", "type": "*", "filters": json.dumps({"symbol": s})} for a, s in self.SYMS.items() if a in self.feed.assets]
-                    await ws.send(json.dumps({"action": "subscribe", "subscriptions": subs}))
-
-                    async def pinger():
-                        while True:
-                            await asyncio.sleep(5)
-                            await ws.send("PING")
-                    pt = asyncio.create_task(pinger())
-                    try:
-                        async for raw in ws:
-                            if not raw or raw == "PONG":
-                                continue
-                            try:
-                                self.handle(json.loads(raw))
-                            except Exception:
-                                pass
-                    finally:
-                        pt.cancel()
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                log.info("RTDS unavailable (%s) - falling back to exchange prices", e)
-            finally:
-                self.connected = False
-            await asyncio.sleep(5)
-
-
 async def fetch_book(env: Env, client: httpx.AsyncClient, token: str) -> OrderBook | None:
     try:
         r = await client.get(env.clob_url + "/book", params={"token_id": token})
@@ -446,11 +495,12 @@ async def fetch_book(env: Env, client: httpx.AsyncClient, token: str) -> OrderBo
         return None
 
 
-async def fetch_price_history(env: Env, client: httpx.AsyncClient, token: str, start: int, end: int, fidelity: int = 1) -> list[tuple[int, float]]:
+async def fetch_price_history(env: Env, client: httpx.AsyncClient, token: str, start: int, end: int, bucket: int = 60) -> list[tuple[int, float]]:
+    """Token price history. The CLOB `/prices-history` route was retired (410); the Data API v2 route replaces it."""
     try:
-        r = await client.get(env.clob_url + "/prices-history", params={"market": token, "startTs": start, "endTs": end, "fidelity": fidelity})
+        r = await client.get(env.data_url.rstrip("/") + "/v2/prices-history", params={"token_id": token, "start": start, "end": end, "bucket_seconds": bucket})
         r.raise_for_status()
-        return [(int(h["t"]), float(h["p"])) for h in r.json().get("history", [])]
+        return [(int(h["timestamp"]), float(h["price"])) for h in r.json().get("data", [])]
     except Exception as e:
         log.debug("price history: %s", e)
         return []

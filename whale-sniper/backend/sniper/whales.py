@@ -1,7 +1,8 @@
 """Whale intelligence.
 
-Ranking uses ONLY realised results on resolved BTC/SOL 15-minute markets (Data API /closed-positions):
-  * Wilson lower bound of win rate (penalises small samples)
+Ranking uses ONLY realised results on resolved BTC/SOL 15-minute markets (Data API v2 /positions, CLOSED + REDEEMABLE so that
+losing positions are included - CLOSED alone is survivorship-biased):
+  * t-statistic of per-market returns (payoffs are asymmetric, so win rate alone is misleading; small samples are penalised)
   * shrunk ROI (so buying 90c favourites at a 90% win rate - zero edge - does not rank highly)
   * consistency (share of profitable days) and recency
 Account balance and single-trade size are never used for ranking.
@@ -15,7 +16,7 @@ from collections import defaultdict
 import numpy as np
 
 from .db import DB
-from .polymarket import DataAPI, Gamma, parse_trade, _is_updown15, SLUG_PREFIX
+from .polymarket import DataAPI, Gamma, parse_trade, norm_position
 from .util import clip, window_start, WINDOW
 
 log = logging.getLogger("whales")
@@ -36,25 +37,22 @@ def compute_wallet_stats(rows: list[dict], min_resolved: int = 20, now: float | 
     wallet's two legs count as ONE net result."""
     now = now or time.time()
     by_cond: dict[str, dict] = {}
+    seen_pos: set = set()
     for r in rows:
-        asset = _is_updown15(r)
-        if not asset:
+        p = norm_position(r)
+        if not p:
             continue
-        cid = r.get("conditionId")
-        try:
-            cost = float(r.get("avgPrice", 0)) * float(r.get("totalBought", 0))
-            pnl = float(r.get("realizedPnl", 0))
-            ts = float(r.get("timestamp") or 0)
-            ts = ts / 1000 if ts > 1e12 else ts
-        except (TypeError, ValueError):
+        if (p["cid"], p["oi"]) in seen_pos:       # CLOSED and REDEEMABLE should be disjoint; never double-count a position
             continue
+        seen_pos.add((p["cid"], p["oi"]))
+        cid, asset = p["cid"], p["asset"]
         d = by_cond.setdefault(cid, {"asset": asset, "pnl": 0.0, "cost": 0.0, "ts": 0.0, "legs": 0, "entry": [], "shares": 0.0})
-        d["pnl"] += pnl
-        d["cost"] += cost
-        d["ts"] = max(d["ts"], ts)
+        d["pnl"] += p["pnl"]
+        d["cost"] += p["cost"]
+        d["ts"] = max(d["ts"], p["ts"])
         d["legs"] += 1
-        d["entry"].append(float(r.get("avgPrice", 0)))
-        d["shares"] += float(r.get("totalBought", 0))
+        d["entry"].append(p["avg_price"])
+        d["shares"] += p["shares"]
     items = sorted(by_cond.values(), key=lambda x: x["ts"])
     n = len(items)
     out = {"n": n, "verified": n >= min_resolved}
@@ -81,14 +79,19 @@ def compute_wallet_stats(rows: list[dict], min_resolved: int = 20, now: float | 
     for x in items:
         days[int(x["ts"] // 86400)] += x["pnl"]
     out["consistency"] = (sum(1 for v in days.values() if v > 0) / len(days)) if days else 0.0
-    wl = wilson_lb(allb["wins"], n)
+    rets = np.array([clip(x["pnl"] / x["cost"], -1.0, 3.0) for x in items if x["cost"] > 0]) if items else np.array([])
+    out["tstat"] = float(rets.mean() / (rets.std(ddof=1) / math.sqrt(len(rets)))) if len(rets) > 2 and rets.std(ddof=1) > 0 else 0.0
+    rrec = rets[-30:]
+    rec_t = float(rrec.mean() / (rrec.std(ddof=1) / math.sqrt(len(rrec)))) if len(rrec) > 5 and rrec.std(ddof=1) > 0 else 0.0
     roi_shr = allb["pnl"] / (allb["volume"] + 100.0)
-    rec_wl = wilson_lb(sum(1 for x in rec if x["pnl"] > 0), len(rec))
-    skill = (0.45 * clip((wl - 0.5) / 0.15, 0, 1) + 0.30 * clip(roi_shr / 0.15, 0, 1)
-             + 0.15 * out["consistency"] + 0.10 * clip((rec_wl - 0.5) / 0.15, 0, 1))
-    out["wilson_lb"] = wl
+    skill = (0.45 * clip(out["tstat"] / 3.0, 0, 1) + 0.25 * clip(roi_shr / 0.15, 0, 1)
+             + 0.15 * out["consistency"] + 0.15 * clip(rec_t / 2.0, 0, 1))
+    out["wilson_lb"] = wilson_lb(allb["wins"], n)       # display only
     out["score"] = 100.0 * skill * min(1.0, math.sqrt(n / (2.0 * min_resolved)))
-    if not out["verified"]:
+    # Wallets whose average entry is ~0.9+ buy near-certain outcomes late in the window ("resolution harvesting"): ~100% win
+    # rate, ~0.1-1% ROI, enormous t-stats. Their fills reveal nothing about direction we could act on at a fair price.
+    out["harvester"] = bool(out["avg_entry"] >= 0.90)
+    if not out["verified"] or out["harvester"]:
         out["score"] = min(out["score"], 10.0)
     return out
 
@@ -176,8 +179,8 @@ class WhaleTracker:
         s = self.stats.get(wallet)
         if not s or not s.get("verified") or wallet not in self.universe:
             return 0.0
-        if s.get("roi", 0) <= 0 or s.get("wilson_lb", 0) <= 0.5:
-            return 0.0       # only wallets with demonstrable positive edge influence signals
+        if s.get("harvester") or s.get("roi", 0) <= 0 or s.get("tstat", 0) < 1.5:
+            return 0.0       # only wallets with statistically demonstrable positive edge influence signals
         return clip(s["score"] / 100.0, 0.0, 1.0)
 
     async def refresh_universe(self, force: bool = False) -> None:
@@ -188,12 +191,12 @@ class WhaleTracker:
         import json
         cands: dict[str, float] = {}
         try:
-            for period in ("WEEK", "MONTH"):
+            for period in ("week", "month"):
                 for row in await self.data.leaderboard(period, 50):
-                    w = (row.get("proxyWallet") or row.get("address") or "").lower()
+                    w = (row.get("user_id") or row.get("proxy_wallet") or "").lower()
                     if w:
                         cands[w] = cands.get(w, 0) + 1e6
-                        self.names[w] = row.get("userName") or row.get("name") or self.names.get(w, "")
+                        self.names[w] = row.get("user_name") or self.names.get(w, "")
             ms = await self.gamma.discover(self.cfg.assets, ahead=0, behind=10)
             for m in ms:
                 if not m.condition_id:
@@ -212,8 +215,10 @@ class WhaleTracker:
 
         async def one(w):
             async with sem:
-                rows = await self.data.closed_positions(w)
+                rows, complete = await self.data.resolved_positions(w)
                 st = compute_wallet_stats(rows, self.cfg.whale_min_resolved)
+                if not complete:                 # fail closed: partial history (e.g. CLOSED winners only) must never be scored
+                    st.update({"verified": False, "score": 0.0, "incomplete": True})
                 st["_ts"] = time.time()
                 self.stats[w] = st
                 self.db.execute("INSERT INTO wallets(addr,name,stats,score,updated) VALUES(?,?,?,?,?) ON CONFLICT(addr) DO UPDATE SET name=excluded.name,stats=excluded.stats,score=excluded.score,updated=excluded.updated",
@@ -264,7 +269,7 @@ class WhaleTracker:
             s = self.stats[w]
             out.append({"rank": i + 1, "wallet": w, "name": self.names.get(w, ""), "score": round(s["score"], 1), "verified": s["verified"],
                         "n": s["n"], "win_rate": round(s["win_rate"], 3), "wilson_lb": round(s["wilson_lb"], 3), "pnl": round(s["pnl"], 2),
-                        "roi": round(s["roi"], 3), "volume": round(s["volume"], 0), "avg_size": round(s["avg_size"], 2), "avg_entry": round(s["avg_entry"], 3),
+                        "roi": round(s["roi"], 3), "tstat": round(s.get("tstat", 0), 2), "volume": round(s["volume"], 0), "avg_size": round(s["avg_size"], 2), "avg_entry": round(s["avg_entry"], 3),
                         "recent_wr": round(s["recent"]["win_rate"], 3), "consistency": round(s["consistency"], 2),
                         "btc_wr": round(s["btc"]["win_rate"], 3), "btc_n": s["btc"]["n"], "sol_wr": round(s["sol"]["win_rate"], 3), "sol_n": s["sol"]["n"],
                         "hedge_rate": round(s["hedge_rate"], 2)})

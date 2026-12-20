@@ -24,7 +24,7 @@ CHECKPOINTS = [840, 720, 600, 480, 360, 240, 180, 120, 60]     # seconds remaini
 
 ASSUMPTIONS = [
     "Historical order books are not published: ask/bid are synthesised as (Polymarket price-history midpoint ± half_spread). Real fills can be worse.",
-    "Underlying price = exchange (Binance/Coinbase) 1-minute candles; live trading settles on Chainlink. Basis differences are not modelled.",
+    "Markets resolve on the Chainlink 60-second TWAP (end >= start). Here the start reference is approximated by the OHLC4 of the 1-minute candle before the window and the price by the last closed candle; Chainlink-vs-exchange differences are not modelled. Outcomes themselves are the official resolutions.",
     "Price at a checkpoint is the close of the last COMPLETED 1-minute candle; sub-minute features (flash lag, 1s volatility) are approximated or disabled.",
     "Order-book imbalance and depth are unavailable historically: the 'volume' component is 0 and depth gates are skipped.",
     "Whale trade history comes from the public Data API per market (max ~1000 most recent trades per market); very busy markets may be truncated.",
@@ -42,14 +42,17 @@ class Dataset:
 
 
 def _quality_from_record(rec: dict, min_resolved: int) -> float:
+    """Walk-forward wallet quality from returns observed on markets that had ALREADY ended (same t-stat gate as live)."""
     n = rec["n"]
-    if n < min_resolved:
+    if n < min_resolved or rec["pnl"] <= 0:
         return 0.0
-    wl = wilson_lb(rec["wins"], n)
+    mean = rec["s1"] / n
+    var = max((rec["s2"] - n * mean * mean) / (n - 1), 1e-12)
+    t = mean / math.sqrt(var / n)
+    if t < 1.5:
+        return 0.0
     roi = rec["pnl"] / (rec["cost"] + 100.0)
-    if wl <= 0.5 or rec["pnl"] <= 0:
-        return 0.0
-    skill = 0.6 * clip((wl - 0.5) / 0.15, 0, 1) + 0.4 * clip(roi / 0.15, 0, 1)
+    skill = 0.6 * clip(t / 3.0, 0, 1) + 0.4 * clip(roi / 0.15, 0, 1)
     return clip(skill * math.sqrt(min(1.0, n / (2.0 * min_resolved))), 0, 1)
 
 
@@ -70,7 +73,7 @@ def build_dataset(db: DB, cfg: Config, half_spread: float = 0.01, checkpoints=CH
         trades_by_cond[t["condition_id"]].append(t)
 
     # walk-forward wallet records
-    records: dict[str, dict] = defaultdict(lambda: {"n": 0, "wins": 0, "pnl": 0.0, "cost": 0.0})
+    records: dict[str, dict] = defaultdict(lambda: {"n": 0, "wins": 0, "pnl": 0.0, "cost": 0.0, "s1": 0.0, "s2": 0.0})
     applied = 0
 
     def apply_market(m):
@@ -91,11 +94,10 @@ def build_dataset(db: DB, cfg: Config, half_spread: float = 0.01, checkpoints=CH
             cost = d["up_usd"] if side == "UP" else d["dn_usd"]
             shares = d["up"] if side == "UP" else d["dn"]
             r = records[w]
-            r["n"] += 1; r["cost"] += cost
-            if side == m["outcome"]:
-                r["wins"] += 1; r["pnl"] += shares - cost
-            else:
-                r["pnl"] -= cost
+            pnl = (shares - cost) if side == m["outcome"] else -cost
+            ret = clip(pnl / cost, -1.0, 3.0) if cost > 0 else 0.0
+            r["n"] += 1; r["cost"] += cost; r["pnl"] += pnl; r["s1"] += ret; r["s2"] += ret * ret
+            r["wins"] += 1 if pnl > 0 else 0
 
     work = sorted(((m["end_ts"] - rem, m, rem) for m in mk for rem in checkpoints), key=lambda x: x[0])
     for ts, m, rem in work:
@@ -109,10 +111,10 @@ def build_dataset(db: DB, cfg: Config, half_spread: float = 0.01, checkpoints=CH
             ds.skipped["not enough candles"] += 1; continue
         if hist[-1][0] != ts - 60:
             ds.skipped["candle gap at checkpoint"] += 1; continue
-        j = bisect.bisect_left(cts[a], m["start_ts"])
-        if j >= len(cs) or cs[j][0] != m["start_ts"]:
-            ds.skipped["no candle at window start"] += 1; continue
-        open_price = cs[j][1]
+        j = bisect.bisect_left(cts[a], m["start_ts"] - 60)
+        if j >= len(cs) or cs[j][0] != m["start_ts"] - 60:
+            ds.skipped["no candle before window start"] += 1; continue
+        open_price = (cs[j][1] + cs[j][2] + cs[j][3] + cs[j][4]) / 4.0       # OHLC4 of the minute before start ~ its 60s TWAP
         ph = db.query("SELECT ts,p FROM price_hist WHERE token=? AND ts<=? ORDER BY ts DESC LIMIT 1", (m["up_token"], int(ts)))
         ph60 = db.query("SELECT ts,p FROM price_hist WHERE token=? AND ts<=? ORDER BY ts DESC LIMIT 1", (m["up_token"], int(ts) - 60))
         if not ph or ts - ph[0]["ts"] > 120:
@@ -127,7 +129,7 @@ def build_dataset(db: DB, cfg: Config, half_spread: float = 0.01, checkpoints=CH
         whale = compute_consensus(trades, q, up_ask, dn_ask)
         ctx = Ctx(asset=a, slug=m["slug"], now=ts, start_ts=m["start_ts"], end_ts=m["end_ts"], open_price=open_price, price=price, candles=hist,
                   up_bid=mid - half_spread, up_ask=up_ask, dn_bid=1 - mid - half_spread, dn_ask=dn_ask, up_depth_usd=1e9, dn_depth_usd=1e9,
-                  liquidity=1e9, whale=whale, price_20s_ago=hist[-2][4] if len(hist) > 1 else None, flash_lag=60.0,
+                  liquidity=1e9, fee_rate=cfg.fee_for(a)[0], fee_exp=cfg.fee_for(a)[1], whale=whale, price_20s_ago=hist[-2][4] if len(hist) > 1 else None, flash_lag=60.0,
                   up_mid_20s_ago=ph60[0]["p"] if ph60 else None, price_moves={60: mv(1), 180: mv(3), 300: mv(5)}, short_sigma=None)
         ds.items.append({"ts": ts, "slug": m["slug"], "asset": a, "remaining": rem, "ctx": ctx, "outcome": m["outcome"], "mid": mid})
     return ds
@@ -166,7 +168,8 @@ def run_strategy(ds: Dataset, cfg: Config, composite: Composite, calib: Isotonic
                 continue
             side, ask, p_side, score = d.side, d.ask, d.p_side, d.score
         cost = ask + cfg.slippage_buffer
-        fee = taker_fee_per_share(ask, cfg.fee_rate, cfg.fee_exponent)
+        fr, fe = cfg.fee_for(it["asset"])
+        fee = taker_fee_per_share(ask, fr, fe)
         shares = stake / (cost + fee)
         win = side == it["outcome"]
         pnl = shares * ((1.0 if win else 0.0) - cost - fee)
