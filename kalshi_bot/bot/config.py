@@ -1,0 +1,119 @@
+"""Settings, read from environment variables and an optional .env file."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# Candidate tickers only. Each one is verified against GET /margin/markets before use.
+CANDIDATE_MARKETS = {
+    "BTC": "KXBTCPERP",
+    "ETH": "KXETHPERP",
+    "SOL": "KXSOLPERP",
+    "XRP": "KXXRPPERP",
+}
+
+PROD_REST = "https://external-api.kalshi.com/trade-api/v2"
+PROD_WS = "wss://external-api-margin-ws.kalshi.com/trade-api/ws/v2/margin"
+DEMO_REST = "https://external-api.demo.kalshi.co/trade-api/v2"
+DEMO_WS = "wss://external-api-margin-ws.demo.kalshi.co/trade-api/ws/v2/margin"
+
+
+@dataclass
+class Settings:
+    # Kalshi
+    kalshi_env: str = "prod"
+    kalshi_api_key_id: str = ""
+    kalshi_private_key_path: str = ""
+    kalshi_rest_url: str = ""
+    kalshi_ws_url: str = ""
+    kalshi_requests_per_second: float = 8.0
+    # Telegram
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    # Dashboard
+    host: str = "127.0.0.1"
+    port: int = 8000
+    dashboard_token: str = ""
+    # Storage
+    db_path: str = str(ROOT / "data" / "bot.db")
+    log_path: str = str(ROOT / "logs" / "bot.log")
+    log_level: str = "INFO"
+    # Risk and paper trading
+    account_size: float = 10_000.0
+    risk_per_trade_pct: float = 1.0
+    max_daily_loss_pct: float = 3.0
+    max_leverage: float = 1.0
+    max_position_pct: float = 25.0  # notional cap per market, % of equity x leverage
+    taker_fee_bps: float = 12.0
+    slippage_bps: float = 1.0
+    paper_min_signal: str = "LONG"  # "LONG" (LONG and STRONG) or "STRONG"
+    max_hold_hours: float = 12.0
+    # Signals
+    eval_interval_s: float = 5.0
+    signal_confirmations: int = 3
+    signal_cooldown_s: int = 900
+    atr_stop_multiple: float = 2.0
+    min_stop_cost_multiple: float = 3.0
+    min_net_reward_risk: float = 1.2
+    max_spread_bps: float = 15.0
+    # Whale detection
+    whale_min_notional: float = 10_000.0
+    whale_percentile: float = 99.5
+    book_wall_min_notional: float = 50_000.0
+    book_band_bps: float = 25.0
+    volume_spike_ratio: float = 3.0
+    alert_cooldown_s: int = 300
+
+    markets: dict[str, str] = field(default_factory=lambda: dict(CANDIDATE_MARKETS))
+
+    @property
+    def rest_url(self) -> str:
+        return self.kalshi_rest_url or (DEMO_REST if self.kalshi_env == "demo" else PROD_REST)
+
+    @property
+    def ws_url(self) -> str:
+        return self.kalshi_ws_url or (DEMO_WS if self.kalshi_env == "demo" else PROD_WS)
+
+    @property
+    def has_kalshi_credentials(self) -> bool:
+        return bool(self.kalshi_api_key_id and self.kalshi_private_key_path)
+
+    def validate(self) -> None:
+        if self.kalshi_env not in ("prod", "demo"):
+            raise ValueError("KALSHI_ENV must be 'prod' or 'demo'")
+        if self.paper_min_signal not in ("LONG", "STRONG"):
+            raise ValueError("PAPER_MIN_SIGNAL must be LONG or STRONG")
+        if not 0 < self.risk_per_trade_pct <= 10:
+            raise ValueError("RISK_PER_TRADE_PCT must be in (0, 10]")
+        if self.account_size <= 0 or self.max_leverage <= 0:
+            raise ValueError("ACCOUNT_SIZE and MAX_LEVERAGE must be positive")
+        if not 0 < self.max_position_pct <= 100:
+            raise ValueError("MAX_POSITION_PCT must be in (0, 100]")
+        if self.taker_fee_bps < 0 or self.slippage_bps < 0:
+            raise ValueError("fees and slippage cannot be negative")
+        if self.host not in ("127.0.0.1", "localhost", "::1") and len(self.dashboard_token) < 12:
+            raise ValueError(
+                "DASHBOARD_TOKEN (12+ characters) is required when HOST exposes the dashboard "
+                "beyond this computer"
+            )
+
+
+def load_settings(env_file: Path | None = None) -> Settings:
+    load_dotenv(env_file or ROOT / ".env")
+    values = {}
+    for f in fields(Settings):
+        if f.name == "markets":
+            continue
+        raw = os.environ.get(f.name.upper())
+        if raw is None or raw.strip() == "":
+            continue
+        kind = type(f.default)
+        values[f.name] = kind(raw.strip())
+    settings = Settings(**values)
+    settings.validate()
+    return settings

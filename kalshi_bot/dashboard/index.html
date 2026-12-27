@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f0f10">
+<title>Kalshi Perps Whale Desk</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Kalshi Perps Whale Desk</h1>
+  <div id="status" class="chips" aria-live="polite"></div>
+</header>
+<div id="banner" hidden></div>
+<main>
+  <section id="cards" aria-label="Markets and current signals"></section>
+
+  <section class="panel wide">
+    <div class="panel-head">
+      <h2 id="chart-title">Price chart</h2>
+      <div id="timeframes" class="tabs"></div>
+    </div>
+    <div id="legend" class="legend"></div>
+    <div class="chart-wrap"><canvas id="chart" role="img" aria-label="Candlestick chart"></canvas>
+      <div id="tooltip" hidden></div></div>
+    <p class="note">Prices are per contract. Completed candles only. Up candles are hollow, down candles filled.</p>
+  </section>
+
+  <section class="panel"><h2>Selected signal</h2><div id="signal"></div></section>
+  <section class="panel"><h2>Whale activity feed</h2>
+    <p class="note">Anonymous market data. "Resting" orders have not traded.</p>
+    <ul id="whales" class="feed"></ul></section>
+
+  <section class="panel"><h2>Largest executed trades (24h)</h2><div class="scroll" id="largest"></div></section>
+  <section class="panel"><h2>Paper trading</h2><div id="stats" class="stats"></div>
+    <p class="note" id="fee-note"></p></section>
+
+  <section class="panel wide"><h2>Paper trades</h2><div class="scroll" id="trades"></div></section>
+  <section class="panel wide"><h2>Signal history</h2><div class="scroll" id="history"></div></section>
+  <section class="panel wide"><h2>Alerts</h2><ul id="alerts" class="feed"></ul></section>
+</main>
+<footer>Signals and paper trading only. This application cannot place orders. Not financial advice; perpetual futures can lose money quickly.</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
