@@ -94,6 +94,7 @@ class Candle:
     low: float
     close: float
     volume: float
+    oi: float | None = None  # open interest at the end of the minute, contracts
 
 
 def parse_candle(raw: dict) -> Candle | None:
@@ -103,16 +104,17 @@ def parse_candle(raw: dict) -> Candle | None:
     if not ts or volume is None or volume < 0:
         return None
     close = positive(price.get("close"))
+    oi = num(raw.get("open_interest"))
     if close is None:
         # No trade printed in this minute: a flat bar at the last traded price, zero volume.
         previous = positive(price.get("previous"))
         if previous is None:
             return None
-        return Candle(int(ts), previous, previous, previous, previous, 0.0)
+        return Candle(int(ts), previous, previous, previous, previous, 0.0, oi)
     o, h, l = (positive(price.get(k)) for k in ("open", "high", "low"))
     if o is None or h is None or l is None or h < max(o, close) or l > min(o, close):
         return None
-    return Candle(int(ts), o, h, l, close, volume)
+    return Candle(int(ts), o, h, l, close, volume, oi)
 
 
 class OrderBook:

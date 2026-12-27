@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS notifications(
 CREATE TABLE IF NOT EXISTS poly_trades(
   key TEXT PRIMARY KEY, ts INTEGER, wallet TEXT, name TEXT, side TEXT, outcome TEXT,
   title TEXT, shares REAL, price REAL, usd REAL, rank INTEGER);
+CREATE TABLE IF NOT EXISTS poly_moves(
+  id INTEGER PRIMARY KEY, ts INTEGER, wallet TEXT, name TEXT, kind TEXT, title TEXT,
+  outcome TEXT, usd REAL, shares REAL, price REAL);
 CREATE INDEX IF NOT EXISTS idx_note_key ON notifications(key, ts);
 CREATE INDEX IF NOT EXISTS idx_poly_ts ON poly_trades(ts);
 CREATE INDEX IF NOT EXISTS idx_whale_ts ON whale_events(ts_ms);

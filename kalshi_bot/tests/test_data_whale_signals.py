@@ -100,7 +100,7 @@ def test_strong_long_needs_agreement(settings):
 def test_price_action_alone_is_not_a_signal(settings):
     quiet = {"buy_pct": None, "imbalance": None}
     result = signals.evaluate(rising_state(), quiet, settings, True, 12.0, NOW)
-    assert result["signal"] == "WAIT" and result["plan"] is None and result["confidence"] is None
+    assert result["signal"] == "WAIT" and result["plan"] is None and 0 <= result["confidence"] <= 100
 
 
 @pytest.mark.parametrize("breakage", ["stale_book", "closed", "unknown_status", "wide", "inactive"])
@@ -118,3 +118,50 @@ def test_unreliable_data_forces_wait(settings, breakage):
         state.meta.status = "inactive"
     result = signals.evaluate(state, bullish_flow(), settings, active, 12.0, NOW)
     assert result["signal"] == "WAIT" and not result["data_ok"] and result["plan"] is None
+
+
+def test_one_whale_transaction_never_creates_a_signal(settings):
+    """A flat market plus one enormous buy must stay WAIT."""
+    engine, state = WhaleEngine(settings), make_state(price=6.0)
+    state.add_trades([raw_trade(i, price=6.0, count=20, side="bid" if i % 2 else "ask",
+                                ts=NOW - 290 + i) for i in range(280)])
+    state.add_trades([raw_trade("huge", price=6.0, count=500_000, ts=NOW - 1)])  # $3M
+    flow, _ = engine.analyze(state, NOW)
+    assert flow["buy_pct"] > 95 and flow["large_count_5m"] == 1
+    assert flow["ex_largest"]["buy_pct"] < 60 and flow["ex_largest"]["large_count_5m"] == 0
+    result = signals.evaluate(state, flow, settings, True, 12.0, NOW)
+    assert result["signal"] == "WAIT"
+    assert result["factors"]["large_trades"] == 0  # one large order is not a pattern
+
+
+def test_signal_that_needs_the_largest_order_is_rejected(settings):
+    one_order = bullish_flow(ex_largest={
+        "buy_pct": 20.0, "taker_volume_5m": 100_000, "large_buy_5m": 0, "large_sell_5m": 90_000,
+        "large_count_5m": 3, "order_contracts": 0, "order_ts": 0}, imbalance=-0.3)
+    state = make_state(price=6.0, step=0.00004)
+    result = signals.evaluate(state, one_order, settings, True, 12.0, NOW)
+    assert result["signal"] == "WAIT"
+    assert "single transaction" in result["rejected"]
+
+
+def test_costs_and_liquidity_are_accounted_for(settings):
+    cheap = signals.evaluate(rising_state(), bullish_flow(), settings, True, 1.0, NOW)["plan"]
+    dear = signals.evaluate(rising_state(), bullish_flow(), settings, True, 12.0, NOW)["plan"]
+    assert dear["round_trip_cost_bps"] > cheap["round_trip_cost_bps"]
+    assert dear["net_tp1_pct"] < (dear["tp1"] / dear["entry"] - 1) * 100
+    assert dear["slippage_bps"] >= settings.slippage_bps
+    state = rising_state()
+    state.funding_rate, state.next_funding_ms = 0.001, (NOW + 3600) * 1000
+    paying = signals.evaluate(state, bullish_flow(), settings, True, 12.0, NOW)["plan"]
+    assert paying["funding_bps"] == pytest.approx(10.0)
+    thin = signals.evaluate(rising_state(), bullish_flow(band_depth=1000), settings, True, 12.0, NOW)
+    assert thin["signal"] == "WAIT" and "too thin" in thin["rejected"]
+
+
+def test_hysteresis_keeps_an_active_signal_through_a_wobble(settings):
+    soft = bullish_flow(buy_pct=50.0, imbalance=0.0, large_buy_5m=0, large_count_5m=0)
+    state = make_state(price=6.0, step=0.00004)
+    fresh = signals.evaluate(state, soft, settings, True, 12.0, NOW)
+    held = signals.evaluate(state, soft, settings, True, 12.0, NOW, held=1)
+    assert fresh["signal"] == "WAIT" and fresh["score"] >= settings.signal_exit_score
+    assert held["signal"] == "LONG" and held["held"] and held["plan"] is None

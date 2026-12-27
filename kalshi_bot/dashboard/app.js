@@ -63,7 +63,8 @@ function renderCards() {
       el("div", {class: "top"}, el("strong", {text: a}), badge(s ? s.confirmed_signal : "WAIT")),
       el("div", {class: "price", text: usd(m.underlying, m.underlying > 100 ? 2 : 4)}),
       el("div", {class: "sub", text: `${px(m.mid)} per contract (${m.title})`}),
-      el("div", {class: "entry", text: s && s.shown_plan ? `Entry ${px(s.shown_plan.entry)} · confidence ${s.shown_confidence}/100` : s && s.confirmed_signal !== "WAIT" ? "Entry — · awaiting a fresh reading" : "Entry — · no active BUY or SELL"}),
+      el("div", {class: "entry", text: !s ? "Waiting for data" : s.confirmed_signal === "WAIT" ? `WAIT confidence ${s.shown_confidence}/100 · no entry` : `Confidence ${s.shown_confidence}/100 · ${s.shown_plan ? "entry " + px(s.shown_plan.entry) : "no entry"}`}),
+      el("div", {class: "sub pending", text: s && s.pending ? s.pending : s && s.entry_missed ? "Price has left the entry" : " "}),
       pressure(f.buy_pct),
       el("div", {class: "row sub"}, el("span", {text: "Buy " + pct(f.buy_pct)}), el("span", {text: "Sell " + pct(f.sell_pct)})),
       el("div", {class: "row sub"}, el("span", {text: "Whale score"}), el("span", {text: has(f.whale_score) ? f.whale_score + "/100" : DASH})),
@@ -82,16 +83,34 @@ function renderSignal() {
   fill("signal",
     el("div", {class: "row"}, el("strong", {text: `${asset} ${s.ticker}`}), badge(s.confirmed_signal)),
     el("p", {class: "note", text: "BUY = open a long. SELL = open a short. You place any order yourself."}),
-    s.signal !== s.confirmed_signal ? el("p", {class: "note", text: `Latest reading: ${ACTIONS[s.signal]} (waiting for confirmation)`}) : null,
+    el("p", {class: "note", text: [
+      s.signal !== s.confirmed_signal ? `Latest reading: ${ACTIONS[s.signal]}.` : "",
+      s.pending ? s.pending + "." : "",
+      s.since_ms ? `Active since ${clock(s.since_ms)}.` : "",
+      s.plan_ts_ms ? `Entry set at ${clock(s.plan_ts_ms)}.` : "",
+      s.entry_missed ? "Price has moved well past that entry: do not chase it." : ""].filter(Boolean).join(" ")}),
     el("div", {class: "levels"},
       box("Current price", px(s.price)), box("Suggested entry", px(plan && plan.entry)),
-      box("Stop loss", px(plan && plan.stop)), box("Confidence", has(s.shown_confidence) ? s.shown_confidence + "/100" : DASH),
+      box("Stop loss", px(plan && plan.stop)), box("Confidence", s.shown_confidence + "/100"),
       box("Take profit 1", px(plan && plan.tp1)), box("Take profit 2", px(plan && plan.tp2)),
       box("R:R gross / net", plan ? `${plan.risk_reward} / ${plan.net_risk_reward}` : DASH),
       box("Whale score", has(f.whale_score) ? f.whale_score + "/100" : DASH)),
     el("p", {class: "sub", text: `Buy ${pct(f.buy_pct)} · Sell ${pct(f.sell_pct)} · book imbalance ${has(f.imbalance) ? pct(f.imbalance * 100) : DASH} · large trade threshold ${usd(f.large_threshold)} · funding ${has(m.funding_rate) ? (m.funding_rate * 100).toFixed(4) + "%" : DASH}`}),
+    componentRow(s, f),
+    plan ? el("p", {class: "sub", text: `Costs counted: fees ${plan.fee_bps} bps and slippage ${plan.slippage_bps} bps per side, spread ${plan.spread_bps} bps, funding ${plan.funding_bps} bps. Net of costs: stop ${plan.net_stop_pct}%, TP1 ${plan.net_tp1_pct}%, TP2 ${plan.net_tp2_pct}%.`}) : null,
     el("ul", {class: "why"}, ...s.explanation.map((t) => el("li", {text: t}))),
     el("p", {class: "note", text: "Confidence measures how strongly factors agree. It is not a probability of profit."}));
+}
+
+function componentRow(s, f) {
+  const c = s.components || {}, w = s.whale_consensus;
+  const lean = (v) => !has(v) ? DASH : v >= 0.25 ? "bullish" : v <= -0.25 ? "bearish" : "neutral";
+  const parts = [["Order flow", c.order_flow], ["Volume", c.volume], ["Momentum", c.momentum], ["Liquidity", c.liquidity]]
+    .map(([label, v]) => `${label}: ${lean(v)}`);
+  const oi = has(c.open_interest_change) ? ` · open interest ${(c.open_interest_change * 100).toFixed(1)}% in 5m` : "";
+  const depth = has(c.band_depth_usd) ? ` · depth ${usd(c.band_depth_usd)}` : "";
+  const whales = !w ? "" : w.direction ? ` · proven wallets ${w.direction > 0 ? "bullish" : "bearish"} (${w.agreeing}/${w.wallets})` : ` · proven wallets: no consensus (${w.wallets} with a view)`;
+  return el("p", {class: "sub", text: parts.join(" · ") + depth + oi + whales});
 }
 
 function feed(id, items, empty, time, text) {
@@ -111,7 +130,7 @@ function renderTables() {
     stat("Equity", usd(p.equity, 2)), stat("Total P&L", money(p.total_pnl)), stat("Today (UTC)", money(p.daily_pnl)),
     stat("Win rate", pct(p.win_rate, 1)), stat("Won / lost", `${p.winning_trades} / ${p.losing_trades}`),
     stat("Max drawdown", pct(p.max_drawdown_pct, 2)), stat("Fees", usd(p.fees_paid, 2)),
-    stat("Funding paid", usd(p.funding_paid, 2)), stat("Signals recorded", String(p.signals_recorded)),
+    stat("Funding paid", usd(p.funding_paid, 2)), stat("Track record", p.closed_trades < 30 ? "Too few trades" : "Paper only"), stat("Signals recorded", String(p.signals_recorded)),
     stat(`Max per trade (${p.max_position_pct}%)`, usd(p.max_position_value, 2)), stat("Open exposure", usd(p.open_exposure, 2)));
   const bps = [...new Set(Object.values(state.fee.bps))].join(", ");
   $("fee-note").textContent = `Taker fee ${bps} bps per side: ${state.fee.source}.` + (p.halted_daily_loss ? " Daily loss limit reached: no new paper entries." : "");
@@ -204,10 +223,13 @@ function renderPolymarket() {
   const p = state.polymarket;
   if (!p.enabled) { $("poly-note").textContent = "Turned off (POLYMARKET_ENABLED=false)."; return; }
   const windows = {day: "last day", week: "last week", month: "last month", all: "all time"};
-  $("poly-note").textContent = `Profit as reported by Polymarket's leaderboard (${windows[p.window]}; ${p.window === "all" ? "realized only" : "includes unrealized gains"}). Past profit does not predict future results. Polymarket is a different exchange and does not affect the Kalshi signals. Its feed can lag up to ${p.cache_s / 60} minutes.` + (p.last_error ? ` Last error: ${p.last_error}` : "");
-  $("poly-whales").replaceChildren(table(["Trader", "Rank", "Profit (USDC)", "Volume (shares)"],
-    p.whales.map((w) => [trader(w.wallet, w.name), String(w.rank), money(w.pnl), has(w.volume_shares) ? Math.round(w.volume_shares).toLocaleString() : DASH]),
+  $("poly-note").textContent = `Ranked on profit and portfolio size together, ${p.category} category (${windows[p.window]}; profit ${p.window === "all" ? "is realized only" : "includes unrealized gains"}). Weight reflects lifetime realized profit, markets traded and account age. Past results do not predict future ones. Polymarket is a different exchange: it can only nudge a Kalshi confidence score. Its data can lag up to ${p.cache_s / 60} minutes.` + (p.last_error ? ` Last error: ${p.last_error}` : "");
+  $("poly-whales").replaceChildren(table(["Wallet", "Rank", "Profit (USDC)", "Portfolio", "Weight", "Realized, lifetime", "Markets"],
+    p.whales.map((w) => [trader(w.wallet, w.name), String(w.rank), money(w.pnl), usd(w.value), `${w.weight.toFixed(2)} ${w.proven ? "proven" : "unproven"}`, money(w.realized_pnl), has(w.markets_traded) ? w.markets_traded.toLocaleString() : DASH]),
     "Leaderboard not loaded. Nothing is shown rather than guessed."));
+  $("poly-moves").replaceChildren(table(["Wallet", "Change", "Value", "Position", "Market", "When"],
+    p.moves.map((m) => [trader(m.wallet, m.name), m.kind, usd(m.usd), m.outcome, el("span", {text: m.title}), ago(m.ts)]),
+    p.positions_at ? "No position changes since the bot started watching." : "Reading current positions…"));
   polyTrades("poly-trades", p.whale_trades, `No top-10 trades of ${usd(p.whale_min_usd)} or more seen yet.`);
   polyTrades("poly-large", p.large_trades, `No trades of ${usd(p.large_usd)} or more seen yet.`);
 }

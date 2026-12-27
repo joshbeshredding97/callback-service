@@ -55,8 +55,20 @@ class Settings:
     max_hold_hours: float = 12.0
     # Signals
     eval_interval_s: float = 5.0
-    signal_confirmations: int = 3
-    signal_cooldown_s: int = 900
+    signal_confirmations: int = 3  # consecutive readings, AND the time and candles below
+    signal_confirm_s: float = 30.0  # hold time before a new BUY or SELL
+    signal_confirm_bars: int = 2  # distinct completed 1m candles that must agree
+    signal_exit_confirm_s: float = 60.0  # hold time before BUY/SELL drops to WAIT
+    signal_reversal_confirm_s: float = 120.0  # hold time before the opposite direction
+    signal_reversal_bars: int = 3
+    signal_reversal_min_factors: int = 4
+    signal_min_hold_s: float = 120.0  # a new signal is not softened to WAIT sooner than this
+    signal_cooldown_s: int = 300  # after BUY/SELL ends, before the same direction again
+    signal_flip_cooldown_s: int = 600  # after BUY/SELL ends, before the opposite direction
+    signal_entry_score: float = 0.30
+    signal_exit_score: float = 0.15  # an active signal survives down to this (hysteresis)
+    whale_min_confirming_trades: int = 3  # large orders needed before they count at all
+    min_book_depth_usd: float = 25_000.0  # thinner side of the book, within the band
     atr_stop_multiple: float = 2.0
     min_stop_cost_multiple: float = 3.0
     min_net_reward_risk: float = 1.2
@@ -73,6 +85,11 @@ class Settings:
     polymarket_enabled: bool = True
     polymarket_url: str = "https://data-api.polymarket.com"
     poly_window: str = "month"  # leaderboard window: day, week, month, all
+    poly_category: str = "crypto"  # leaderboard category; "overall" for every market
+    poly_candidates: int = 30  # profitable wallets compared on profit and size
+    poly_position_min_usd: float = 5_000.0  # smallest position change worth reporting
+    poly_consensus_min_wallets: int = 3
+    poly_consensus_max_points: int = 8  # most the whales can move a confidence score
     poly_whale_min_usd: float = 1_000.0  # a top-10 trader's trade worth showing
     poly_large_trade_usd: float = 25_000.0  # anyone's trade worth showing
 
@@ -105,6 +122,10 @@ class Settings:
             log.warning("MAX_POSITION_PCT=%s lowered to the hard limit of %s%%",
                         self.max_position_pct, MAX_EXPOSURE_PCT)
             self.max_position_pct = MAX_EXPOSURE_PCT
+        if not 0 <= self.signal_exit_score <= self.signal_entry_score:
+            raise ValueError("SIGNAL_EXIT_SCORE must be between 0 and SIGNAL_ENTRY_SCORE")
+        if self.whale_min_confirming_trades < 2:
+            raise ValueError("WHALE_MIN_CONFIRMING_TRADES must be at least 2")
         if self.poly_window not in ("day", "week", "month", "all"):
             raise ValueError("POLY_WINDOW must be day, week, month or all")
         if self.poly_whale_min_usd <= 0 or self.poly_large_trade_usd <= 0:

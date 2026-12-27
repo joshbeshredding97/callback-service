@@ -201,6 +201,34 @@ class WhaleEngine:
                       f"aggressive {mem.pressure_state.upper()} pressure: {share:.0f}% of "
                       f"${total:,.0f} taker volume over 5m", "pressure")
 
+        # The same flow figures with the single largest order removed. A signal must
+        # survive without it, so one transaction can never create one.
+        top = max(orders, key=lambda o: o.notional, default=None)
+        ex_buy = buy - (top.notional if top and top.side == "buy" else 0)
+        ex_sell = sell - (top.notional if top and top.side == "sell" else 0)
+        rest = [o for o in large if o is not top]
+        ex_largest = {
+            "buy_pct": 100 * ex_buy / (ex_buy + ex_sell) if ex_buy + ex_sell > 1e-6 else None,
+            "taker_volume_5m": max(0.0, ex_buy + ex_sell),
+            "large_buy_5m": sum(o.notional for o in rest if o.side == "buy"),
+            "large_sell_5m": sum(o.notional for o in rest if o.side == "sell"),
+            "large_count_5m": len(rest),
+            "order_contracts": top.contracts if top else 0.0,
+            "order_ts": top.ts_ms / 1000 if top else 0.0,
+        }
+
+        # Aggregate positioning: Kalshi shows no trader identities, only open interest.
+        oi_change = None
+        with_oi = [b for b in bars[-6:] if b.oi]
+        if len(with_oi) >= 2:
+            oi_change = with_oi[-1].oi / with_oi[0].oi - 1
+            if abs(oi_change) >= 0.03 and buy_pct is not None:
+                verb = "opened" if oi_change > 0 else "closed"
+                event("positioning", verb, None,
+                      f"open interest {oi_change:+.1%} in 5m with taker buying {buy_pct:.0f}%: "
+                      f"positions being {verb} (all traders combined)", "positioning",
+                      popup=False)
+
         score = None
         if recent:
             largest = max((o.notional for o in orders), default=0)
@@ -227,6 +255,9 @@ class WhaleEngine:
             "imbalance": imbalance,
             "depth_change": depth_change,
             "walls": walls,
+            "ex_largest": ex_largest,
+            "oi_change_5m": oi_change,
+            "band_depth": None if depth is None else min(depth),
             "trend_5m": trend_of(state, now),
         }, events
 

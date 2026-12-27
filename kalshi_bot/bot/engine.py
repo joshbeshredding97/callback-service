@@ -15,53 +15,10 @@ from .paper import PaperBroker
 from .polymarket import PolymarketTracker
 from .rest import KalshiError, KalshiRest
 from .state import iso_to_ms, num
+from .tracker import SignalTracker
 from .whale import WhaleEngine
 
 log = logging.getLogger(__name__)
-
-
-class SignalTracker:
-    """A new signal must hold for several evaluations before it counts."""
-
-    def __init__(self, confirmations: int, cooldown_s: int):
-        self.confirmations, self.cooldown_s = confirmations, cooldown_s
-        self.current = signals.WAIT
-        self._bad = 0
-        self._candidate, self._count = signals.WAIT, 0
-        self._last_entry: dict[int, float] = {}
-
-    def update(self, signal: str, data_ok: bool, now: float) -> tuple[str | None, bool]:
-        """Returns (previous signal if it changed else None, is this a new entry)."""
-        if not data_ok:
-            # One missed poll must not fire an exit warning; a sustained outage must.
-            self._bad += 1
-            if self._bad < self.confirmations * 2:
-                return None, False
-            self._candidate, self._count = signals.WAIT, 0
-            previous, self.current = self.current, signals.WAIT
-            return (previous if previous != signals.WAIT else None), False
-        self._bad = 0
-        if signal == self.current:
-            self._candidate, self._count = signal, 0
-            return None, False
-        if signal == self._candidate:
-            self._count += 1
-        else:
-            self._candidate, self._count = signal, 1
-        if self._count < self.confirmations:
-            return None, False
-        previous, self.current, self._count = self.current, signal, 0
-        direction = signals.direction_of(signal)
-        if not direction:
-            return previous, False
-        upgraded = (signal.startswith("STRONG") and not previous.startswith("STRONG"))
-        same_direction = signals.direction_of(previous) == direction
-        if same_direction:
-            return previous, upgraded
-        entry = now - self._last_entry.get(direction, -1e12) >= self.cooldown_s
-        if entry:
-            self._last_entry[direction] = now
-        return previous, entry
 
 
 def format_signal(result: dict, state) -> str:
@@ -102,7 +59,7 @@ class Engine:
         self.results: dict[str, dict] = {}
         self.flows: dict[str, dict] = {}
         self.trackers: dict[str, SignalTracker] = {}
-        self._plans: dict[str, tuple] = {}  # asset -> (confirmed signal, plan, confidence)
+        self._plans: dict[str, tuple] = {}  # asset -> (direction, plan, set at)
         self.started_ms = 0
         self.errors = 0
         self.tasks: list[asyncio.Task] = []
@@ -137,8 +94,7 @@ class Engine:
         await self.feed.backfill()
         self.started_ms = int(time.time() * 1000)
         for asset, state in self.feed.states.items():
-            self.trackers[asset] = SignalTracker(self.settings.signal_confirmations,
-                                                 self.settings.signal_cooldown_s)
+            self.trackers[asset] = self._new_tracker(state)
             # Record large trades from the backfill, without alerting on old news.
             self._store_large(state, list(state.trades))
             for event in self.paper.catch_up(state):
@@ -156,6 +112,16 @@ class Engine:
         if self.settings.polymarket_enabled:
             for coro in self.polymarket.tasks():
                 spawn(coro)
+
+    def _new_tracker(self, state) -> SignalTracker:
+        tracker = SignalTracker(self.settings)
+        rows = self.db.query("SELECT signal, ts_ms FROM signals WHERE ticker=? ORDER BY id DESC "
+                             "LIMIT 2", (state.ticker,))
+        if rows and signals.direction_of(rows[0]["signal"]):
+            tracker.restore(signals.direction_of(rows[0]["signal"]), time.time())
+        elif len(rows) == 2:  # the latest row is the WAIT that ended the signal before it
+            tracker.restore(signals.direction_of(rows[1]["signal"]), rows[0]["ts_ms"] / 1000)
+        return tracker
 
     async def _every(self, interval: float, work) -> None:
         while True:
@@ -219,8 +185,12 @@ class Engine:
         alive = socket.last_message if socket is not None and socket.healthy else 0.0
         flow, events = self.whale.analyze(state, now)
         self.flows[state.asset] = flow
+        tracker = self.trackers[state.asset]
+        consensus = self.polymarket.consensus(state.asset, now) \
+            if self.settings.polymarket_enabled else None
         result = signals.evaluate(state, flow, self.settings, self.feed.exchange_active,
-                                  self.paper.fee_for(state.ticker), now, alive)
+                                  self.paper.fee_for(state.ticker), now, alive,
+                                  held=signals.direction_of(tracker.current), consensus=consensus)
         self.results[state.asset] = result
         if result["data_ok"]:
             for event in events:
@@ -228,18 +198,30 @@ class Engine:
             self._volatility(state, now)
         self._degraded(state, result, now)
 
-        tracker = self.trackers[state.asset]
-        previous, is_entry = tracker.update(result["signal"], result["data_ok"], now)
+        previous, is_entry = tracker.update(result, now)
         confirmed = tracker.current
-        result["confirmed_signal"] = confirmed if result["data_ok"] else signals.WAIT
-        # Entry and confidence shown always belong to the signal shown next to them.
-        shown = result["confirmed_signal"]
-        if result["plan"] and result["signal"] == shown:
-            self._plans[state.asset] = (shown, result["plan"], result["confidence"])
+        shown = confirmed if result["data_ok"] else signals.WAIT
+        direction = signals.direction_of(shown)
+        result["confirmed_signal"] = shown
+        result["pending"] = tracker.status
+        result["since_ms"] = int(tracker.since * 1000) if direction and tracker.since else None
+        # Confidence belongs to the signal actually shown, and is recomputed every time.
+        result["shown_confidence"] = 0 if not result["factors"] else signals.confidence_for(
+            direction, result["factors"], consensus, flow.get("depth_change"),
+            self.settings.poly_consensus_max_points)
+        if result["plan"] and not result["held"] \
+                and signals.direction_of(result["signal"]) == direction:
+            if previous is not None or state.asset not in self._plans \
+                    or self._plans[state.asset][0] != direction:
+                self._plans[state.asset] = (direction, result["plan"], int(now * 1000))
+        if not signals.direction_of(confirmed):
+            self._plans.pop(state.asset, None)  # an ended signal's entry is never reused
         kept = self._plans.get(state.asset)
-        match = kept is not None and kept[0] == shown
+        match = direction != 0 and kept is not None and kept[0] == direction
         result["shown_plan"] = kept[1] if match else None
-        result["shown_confidence"] = kept[2] if match else None
+        result["plan_ts_ms"] = kept[2] if match else None
+        result["entry_missed"] = bool(match and state.book.mid is not None and (
+            state.book.mid - kept[1]["entry"]) * direction > 0.5 * abs(kept[1]["entry"] - kept[1]["stop"]))
         if previous is not None:
             self._on_transition(state, result, previous, confirmed, is_entry, now)
         if result["data_ok"]:
@@ -250,13 +232,13 @@ class Engine:
 
     def _on_transition(self, state, result, previous, confirmed, is_entry, now) -> None:
         # Persist the confirmed signal; the plan only belongs to it if they still agree.
-        plan = result["plan"] if result["signal"] == confirmed else None
+        plan = result["plan"] if result["signal"] == confirmed and not result["held"] else None
         signal_id = self.db.save_signal({
             "ts_ms": int(now * 1000), "ticker": state.ticker, "asset": state.asset,
             "signal": confirmed, "price": result["price"],
             "entry": plan and plan["entry"], "stop": plan and plan["stop"],
             "tp1": plan and plan["tp1"], "tp2": plan and plan["tp2"],
-            "confidence": result["confidence"] if plan else None,
+            "confidence": result["shown_confidence"],
             "whale_score": result["whale_score"]}, {**result, "previous": previous})
         direction, before = signals.direction_of(confirmed), signals.direction_of(previous)
         if before and direction != before:
@@ -271,7 +253,8 @@ class Engine:
             strong = confirmed.startswith("STRONG")
             self.notify.publish(f"signal:{state.asset}:{confirmed}",
                                 "strong_signal" if strong else "entry",
-                                format_signal({**result, "signal": confirmed}, state),
+                                format_signal({**result, "signal": confirmed,
+                                               "confidence": result["shown_confidence"]}, state),
                                 sound="buy" if direction > 0 else "sell",
                                 cooldown_s=self.settings.signal_cooldown_s, now=now)
             trade, reason = self.paper.open(signal_id, {**result, "signal": confirmed}, state, now)

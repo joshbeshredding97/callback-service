@@ -62,14 +62,21 @@ All alerts are on the dashboard: pop-ups, an unread counter and a notification l
 Every item is labelled: **LIVE** (exchange data; turns STALE if it stops arriving),
 **SIMULATED** (paper trading) or **TEST**.
 
-## Polymarket traders
+## Polymarket whale wallets
 
-The "10 most profitable" are the top ten of Polymarket's own profit leaderboard
-(`POLY_WINDOW`: day, week, month or all). Day, week and month include unrealized gains;
-all-time is realized only. Their BUY/SELL trades of $1,000+ and anyone's trades of
-$25,000+ are shown. Data is public and read-only and can lag about 5 minutes.
-Polymarket is a different exchange: **it does not influence the Kalshi signals**, and
-copying a trader is not something this bot has tested or recommends.
+The top 10 are chosen from the 30 most profitable wallets on Polymarket's `crypto`
+leaderboard (`POLY_CATEGORY`, `POLY_WINDOW`), ranked equally on profit and current
+portfolio value. They are not the 10 largest wallets on all of Polymarket. Each gets a
+weight from lifetime realized profit, markets traded and account age; losing, new or
+little-traded wallets count as unproven. Day, week and month profit includes unrealized gains.
+
+Every 5 minutes open positions are compared to report entries, increases, reductions and
+exits ("closed" can mean sold, merged or resolved). Trades of $1,000+ by these wallets and
+$25,000+ by anyone are also shown. Data is public, read-only and can lag about 5 minutes.
+
+Polymarket is a different exchange. Its only effect on Kalshi signals: when at least 3
+proven wallets hold the same view on a coin's price, confidence moves by at most 8 points.
+It can never create or reverse a signal. This adjustment has not been shown to add profit.
 
 ## iPhone
 
@@ -92,12 +99,12 @@ order (20), one-sidedness of large orders (15), volume spike (15), book imbalanc
 change in liquidity (10). It measures how much unusual activity there is, not direction.
 
 **Signals.** A rule-based weighted vote, not a trained AI model:
-trend (EMA 9/21/50 on 5m and 15m), momentum (RSI, MACD, 15m momentum, 1m EMAs), 24h
+trend (EMA 9/21/50 on 5m and 15m), volume in the direction of price, momentum (RSI, MACD, 15m momentum, 1m EMAs), 24h
 VWAP, market structure, taker buy/sell pressure, book imbalance, large-trade direction.
 
 * LONG / SHORT: at least 3 factors agree, including one price and one order-flow factor.
 * STRONG: at least 5 agree, none oppose, the 15m trend agrees and volume is not below average.
-* A signal must hold for 3 evaluations (about 15 s).
+* A change must be confirmed before it is shown (see *Stability* below).
 * Stale, one-sided, crossed or very wide markets, a closed exchange or short history force WAIT.
 
 **Confidence** is how strongly factors agree. It is *not* a probability of winning.
@@ -105,6 +112,32 @@ VWAP, market structure, taker buy/sell pressure, book imbalance, large-trade dir
 **Trade plan.** Stop = the larger of 2 × ATR(15m) and 3 × round-trip cost. TP1 = 1.5R
 (half closes, stop moves to entry), TP2 = 3R. Signals with less than 1.2 reward:risk
 after costs are rejected.
+
+### Stability
+
+Readings every few seconds mostly see the same data, so a change needs all of: 3 readings
+in a row, a minimum time, and agreement across separate 1-minute candles.
+
+| Change | Time | Candles | Also |
+|---|---|---|---|
+| WAIT to BUY or SELL | 30s | 2 | cooldowns below |
+| BUY or SELL to WAIT | 60s | 2 | not within 120s of starting, unless evidence turns strongly against |
+| Opposite direction | 120s | 3 | 4 agreeing factors, and only after passing through WAIT |
+
+After a signal ends, the same direction waits 5 minutes and the opposite one 10. An active
+signal also survives small wobbles in score. Data outages override every timer: WAIT after
+30 seconds. All values are settings in `.env.example`. Steadier also means **later**: entries
+and exits lag the market, and paper stops still act immediately.
+
+**Single transactions:** order flow, volume and large-order factors are recalculated without
+the largest order; if the BUY or SELL disappears, it is rejected, and large orders count only
+from 3 upward. The price move a big order caused still shows in the price indicators.
+
+**Costs and liquidity:** fees, slippage (from the live order book), spread and expected
+funding are included in every plan; thin books and plans with poor net reward are rejected.
+
+**Confidence** (0-100) says how strongly the factors agree. It is not a probability of profit.
+For WAIT it says how undecided the evidence is.
 
 ## Paper trading and risk
 

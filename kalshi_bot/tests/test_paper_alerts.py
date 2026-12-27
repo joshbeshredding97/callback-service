@@ -6,10 +6,12 @@ from fastapi.testclient import TestClient
 
 from bot.config import Settings
 from bot.db import Database
-from bot.engine import Engine, SignalTracker
+from bot.engine import Engine
 from bot.notifications import Notifications
 from bot.paper import PaperBroker
 from bot.polymarket import PolymarketTracker, parse_trades
+from bot.tracker import SignalTracker
+from bot import signals, wallets
 from bot.server import create_app
 from bot.state import Candle
 
@@ -142,6 +144,10 @@ def test_polymarket_tracker_alerts_only_on_new_top_trader_trades(db):
         assert request.method == "GET"
         if feed["fail"]:
             return httpx.Response(503)
+        if request.url.path == "/v2/value":
+            return httpx.Response(200, json={"data": {"value": 100}})
+        if request.url.path == "/v2/user-stats":
+            return httpx.Response(200, json={"data": None})
         if request.url.path == "/v2/leaderboard":
             return httpx.Response(200, json={"data": [
                 {"rank": i + 1, "user_id": "0x" + f"{i:040x}" if i else WALLET,
@@ -186,30 +192,183 @@ def test_one_trade_never_exceeds_one_percent_of_equity(db, tmp_path):
     assert greedy.max_position_pct == 1.0
 
 
-def test_signals_need_confirmation_and_tolerate_one_bad_poll():
-    tracker = SignalTracker(3, 900)
-    assert tracker.update("LONG", True, 1) == (None, False)
-    tracker.update("LONG", True, 2)
-    assert tracker.update("LONG", True, 3) == ("WAIT", True)
-    assert tracker.update("WAIT", False, 4) == (None, False) and tracker.current == "LONG"
-    changes = [tracker.update("WAIT", False, t)[0] for t in range(5, 11)]
-    assert "LONG" in changes and tracker.current == "WAIT"
-    assert [tracker.update("LONG", True, t)[1] for t in (20, 21, 22)] == [False] * 3  # cooldown
+def reading(signal, bar, ok=True, score=None, agree=5):
+    direction = 1 if signal.endswith("LONG") else -1 if signal.endswith("SHORT") else 0
+    return {"signal": signal, "data_ok": ok, "bar_ts": bar, "agree_count": agree,
+            "score": 0.4 * direction if score is None else score}
+
+
+def drive(tracker, signal, start, seconds, **kwargs):
+    """Feeds one reading every 5s, a new candle each minute. Returns the changes."""
+    changes = []
+    for t in range(start, start + seconds + 1, 5):
+        previous, entry = tracker.update(reading(signal, t // 60, **kwargs), t)
+        if previous is not None:
+            changes.append((t - start, tracker.current, entry))
+    return changes
+
+
+def active_long(**settings):
+    tracker = SignalTracker(Settings(**settings))
+    assert drive(tracker, "LONG", 6000, 90)
+    assert tracker.current == "LONG"
+    return tracker
+
+
+def test_same_candle_readings_are_not_confirmation():
+    tracker = SignalTracker(Settings())
+    for t in range(0, 300, 5):
+        assert tracker.update(reading("LONG", bar=1), t) == (None, False)
+    assert tracker.current == "WAIT" and "1/2 candles" in tracker.status
+
+
+def test_entry_needs_time_and_candles():
+    [(after, signal, entry)] = drive(SignalTracker(Settings()), "LONG", 6000, 90)
+    assert signal == "LONG" and entry and after >= 60  # second candle and 30s
+
+
+def test_flicker_does_not_change_the_signal():
+    tracker = SignalTracker(Settings())
+    for t in range(0, 1200, 5):
+        tracker.update(reading("LONG" if (t // 20) % 2 else "SHORT", t // 60), t)
+    assert tracker.current == "WAIT"
+    tracker = active_long()
+    for t in range(6100, 7000, 5):
+        tracker.update(reading("WAIT" if (t // 30) % 2 else "LONG", t // 60), t)
+    assert tracker.current == "LONG"
+
+
+def test_exit_to_wait_needs_hold_and_confirmation():
+    tracker = active_long()
+    changes = drive(tracker, "WAIT", 6095, 200, score=0.0)
+    assert [c[1] for c in changes] == ["WAIT"]
+    assert changes[0][0] >= 60
+
+
+def test_reversal_goes_through_wait_and_cooldown():
+    tracker = active_long()
+    changes = drive(tracker, "SHORT", 6095, 1200)
+    assert [c[1] for c in changes] == ["WAIT", "SHORT"]  # never directly LONG -> SHORT
+    waited = changes[1][0] - changes[0][0]
+    assert waited >= 600 + 120  # flip cooldown, then reversal confirmation
+
+
+def test_reversal_needs_more_agreeing_factors():
+    tracker = active_long()
+    changes = drive(tracker, "SHORT", 6095, 2000, agree=3)
+    assert [c[1] for c in changes] == ["WAIT"]
+    assert "agreeing factors" in tracker.status
+
+
+def test_cooldown_is_configurable_and_survives_restart():
+    quick = active_long(signal_cooldown_s=0, signal_flip_cooldown_s=0, signal_min_hold_s=0)
+    drive(quick, "WAIT", 6095, 100, score=0.0)
+    assert drive(quick, "LONG", 6200, 100)
+    tracker = SignalTracker(Settings())
+    tracker.restore(1, 6000)
+    assert not drive(tracker, "SHORT", 6010, 500)
+    assert "reversal cooldown" in tracker.status
+
+
+def test_one_bad_poll_is_tolerated_but_an_outage_is_not():
+    tracker = active_long()
+    assert tracker.update(reading("WAIT", 1, ok=False), 6100) == (None, False)
+    tracker.update(reading("LONG", 1), 6105)
+    changes = drive(tracker, "WAIT", 6110, 60, ok=False)
+    assert [(c[0], c[1]) for c in changes] == [(30, "WAIT")]
+
+
+def test_wallet_ranking_needs_profit_and_size():
+    rows = [{"wallet": n, "pnl": p, "value": v} for n, p, v in
+            (("small", 900, 1), ("big", 800, 900), ("loser", -5, 10_000), ("mid", 500, 500),
+             ("unknown", 999, None))]
+    assert [r["wallet"] for r in wallets.rank_wallets(rows)] == ["big", "small", "mid"]
+
+
+def test_track_record_weights_proven_history():
+    def stats(realized, markets, days):
+        return {"all_time_pnl": {"realized_market_pnl": realized}, "trades": markets,
+                "join_date": NOW - days * 86400}
+
+    veteran = wallets.track_record(stats(500_000, 800, 700), NOW)
+    decent = wallets.track_record(stats(5_000, 60, 90), NOW)
+    assert veteran["weight"] > decent["weight"] > 0.2 and decent["proven"]
+    for bad in (None, stats(-1, 800, 700), stats(500_000, 3, 700), stats(500_000, 800, 2)):
+        record = wallets.track_record(bad, NOW)
+        assert record["weight"] == 0.2 and not record["proven"]
+
+
+def position(value, shares=None, price=0.5, title="Will Bitcoin reach $60,000 in December?",
+             outcome="Yes", resolved=False):
+    return {"token": "1", "shares": shares if shares is not None else value / price,
+            "price": price, "value": value, "title": title, "outcome": outcome,
+            "resolved": resolved}
+
+
+def test_position_entries_exits_and_changes():
+    def kinds(before, after, complete=True):
+        return [m["kind"] for m in wallets.diff_positions(before, after, complete, 5000)]
+
+    assert kinds({}, {"a": position(9000)}) == ["ENTRY"]
+    assert kinds({"a": position(9000)}, {}) == ["CLOSED"]
+    assert kinds({"a": position(20_000)}, {"a": position(40_000)}) == ["INCREASED"]
+    assert kinds({"a": position(40_000)}, {"a": position(20_000)}) == ["REDUCED"]
+    # A price move alone is not a position change; an incomplete page proves nothing.
+    assert kinds({"a": position(9000, shares=20_000)},
+                 {"a": position(18_000, shares=20_000, price=0.9)}) == []
+    assert kinds({"a": position(9000)}, {"b": position(9000)}, complete=False) == []
+    assert kinds({"a": position(9000, resolved=True)}, {}) == []
+
+
+@pytest.mark.parametrize("title,outcome,expected", [
+    ("Will Bitcoin dip to $45,000 in December?", "No", ("BTC", 1)),
+    ("Will the price of Ethereum be above $1,500 on December 30?", "Yes", ("ETH", 1)),
+    ("Will the price of Solana be less than $50 on December 30?", "Yes", ("SOL", -1)),
+    ("XRP Up or Down - December 27, 5PM ET", "Down", ("XRP", -1)),
+    ("Will the price of XRP be between $0.80 and $0.90 on December 30?", "Yes", None),
+    ("Will MicroStrategy buy Bitcoin this week?", "Yes", None),
+    ("Will Arsenal FC win on 2026-12-27?", "No", None),
+])
+def test_only_unambiguous_crypto_markets_give_a_view(title, outcome, expected):
+    assert wallets.market_view(title, outcome) == expected
+
+
+def test_consensus_requires_several_proven_wallets():
+    whales = [{"wallet": n, "weight": w} for n, w in
+              (("a", 0.9), ("b", 0.8), ("c", 0.7), ("rookie", 0.2))]
+    held = {n: {"1": position(10_000_000 if n == "a" else 9000)} for n in "abc"}
+
+    def view(positions):
+        return wallets.consensus(whales, positions, "BTC", 5000, 3)
+
+    assert view({"a": held["a"]})["direction"] == 0  # one giant wallet is one vote
+    assert view({**held, "c": {}, "rookie": held["b"]})["direction"] == 0
+    assert view(held) == {"direction": 1, "strength": 1.0, "wallets": 3, "agreeing": 3}
+
+
+def test_consensus_only_nudges_confidence():
+    factors = dict.fromkeys(signals.WEIGHTS, 0.5)
+    lean = {"direction": 1, "strength": 1.0}
+    base = signals.confidence_for(1, factors)
+    assert signals.confidence_for(1, factors, lean) - base <= 8
+    assert signals.confidence_for(-1, factors, lean) <= signals.confidence_for(-1, factors)
 
 
 def test_engine_records_signal_notification_and_paper_trade(tmp_path):
     from test_data_whale_signals import rising_state
     from bot.state import parse_trade
 
-    engine = Engine(Settings(db_path=":memory:", signal_confirmations=2))
+    engine = Engine(Settings(db_path=":memory:", signal_confirmations=2, signal_confirm_s=0,
+                             signal_confirm_bars=1))
     state = rising_state()
     state.trades.extend(parse_trade({"trade_id": f"b{i}", "price": "6", "count": "1000",
                                      "taker_side": "bid", "ts_ms": (NOW - 100 + i) * 1000})
                         for i in range(20))
     engine.feed.states["BTC"], engine.feed.exchange_active = state, True
-    engine.trackers["BTC"] = SignalTracker(2, 900)
+    engine.trackers["BTC"] = engine._new_tracker(state)
     for i in range(3):
         engine.evaluate(state, NOW + i)
+    assert engine.trackers["BTC"].current.endswith("LONG")
     snapshot = engine.snapshot()
     assert snapshot["signal_history"][0]["signal"].endswith("LONG")
     assert snapshot["paper"]["trades"][0]["direction"] == "LONG"

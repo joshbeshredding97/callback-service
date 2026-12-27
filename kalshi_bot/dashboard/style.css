@@ -87,3 +87,6 @@ td.wrap { white-space: normal; text-align: left; min-width: 180px; }
 #poly-trades td:nth-child(5), #poly-large td:nth-child(5) { white-space: normal; min-width: 150px; text-align: left; }
 #poly-trades th:nth-child(5), #poly-large th:nth-child(5) { text-align: left; }
 #poly-trades th, #poly-trades td, #poly-large th, #poly-large td { padding-left: 5px; padding-right: 5px; }
+.pending { min-height: 3em; }
+#poly-moves td:nth-child(5) { white-space: normal; min-width: 200px; text-align: left; }
+#poly-moves th:nth-child(5) { text-align: left; }

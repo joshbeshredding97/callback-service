@@ -120,19 +120,27 @@ async def verify_polymarket(settings: Settings, report: Report) -> None:
     try:
         async def leaderboard():
             whales = await tracker.refresh_leaderboard()
-            return f"{len(whales)} traders, window={settings.poly_window}", whales
+            proven = sum(x["proven"] for x in whales)
+            return (f"{len(whales)} wallets ({proven} proven), {settings.poly_category}/"
+                    f"{settings.poly_window}"), whales
 
         async def wallet():
             await tracker.pull_wallet(tracker.whales[0])
             count = db.query("SELECT COUNT(*) n FROM poly_trades")[0]["n"]
             return f"{count} trades for the #1 trader", None
 
+        async def positions():
+            await tracker.pull_positions(tracker.whales[0])
+            count = len(tracker.positions[tracker.whales[0]["wallet"]])
+            return f"{count} open positions for the #1 wallet", None
+
         async def large():
             await tracker.pull_large()
             return f"feed of trades over ${settings.poly_large_trade_usd:,.0f} reachable", None
 
-        if await report.check("top-10 leaderboard", leaderboard):
+        if await report.check("top-10 wallet ranking", leaderboard):
             await report.check("trader trade history", wallet)
+            await report.check("trader open positions", positions)
         await report.check("large trade feed", large)
     finally:
         await tracker.close()
