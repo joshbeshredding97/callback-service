@@ -212,7 +212,7 @@ async def backtest_command(s, source: str, days: float, decide_at: int) -> int:
               "contract prices here, so this is NOT a profit result. Kalshi's price usually already reflects "
               "where BTC is versus the target.")
         return 0
-    client = KalshiClient(s.rest_url)
+    client = KalshiClient(s.rest_url, attempts=12)
     mult = num((await client.series(s.series_ticker)).get("fee_multiplier"), 1.0)
     markets = [m for m in await client.settled_markets(s.series_ticker, int(days * 96))
                if parse_ts(m.get("open_time")) >= start]

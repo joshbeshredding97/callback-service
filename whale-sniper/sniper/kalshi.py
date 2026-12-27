@@ -106,7 +106,8 @@ class OrderBook:
 
 class KalshiClient:
     def __init__(self, base_url: str, signer: Signer | None = None, http: httpx.AsyncClient | None = None,
-                 trade_url: str | None = None):
+                 trade_url: str | None = None, attempts: int = 5):
+        self.attempts = attempts  # for reads only; batch jobs raise it to ride out rate limits
         self.base_url = base_url.rstrip("/")
         self.trade_url = (trade_url or base_url).rstrip("/")
         self.signer = signer
@@ -114,7 +115,7 @@ class KalshiClient:
 
     async def request(self, method: str, path: str, *, params=None, body=None, auth=False):
         url = (self.base_url if method == "GET" else self.trade_url) + path
-        for attempt in range(5):
+        for attempt in range(self.attempts):
             if auth and not self.signer:
                 raise KalshiError(401, "API credentials are not configured")
             # reads are signed too when possible: unauthenticated rate limits are much tighter
@@ -123,12 +124,12 @@ class KalshiClient:
                 r = await self.http.request(method, url, params=params, json=body, headers=headers)
             except httpx.TransportError:
                 # Only reads are retried. A retried order could be a duplicate order.
-                if method != "GET" or attempt == 4:
+                if method != "GET" or attempt == self.attempts - 1:
                     raise
-                await asyncio.sleep(0.5 * 2 ** attempt)
+                await asyncio.sleep(min(0.5 * 2 ** attempt, 20))
                 continue
-            if r.status_code in (429, 500, 502, 503, 504) and method == "GET" and attempt < 4:
-                await asyncio.sleep(0.5 * 2 ** attempt)
+            if r.status_code in (429, 500, 502, 503, 504) and method == "GET" and attempt < self.attempts - 1:
+                await asyncio.sleep(min(0.5 * 2 ** attempt, 20))
                 continue
             if r.status_code >= 400:
                 raise KalshiError(r.status_code, r.text[:400])

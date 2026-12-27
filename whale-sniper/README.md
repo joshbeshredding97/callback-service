@@ -5,10 +5,20 @@ It starts in **paper mode**.
 
 ## Read this before using real money
 
-- **No edge has been shown.** On 60 days of Coinbase data (5,746 windows, deciding at minute 5)
-  the signal called the direction 70.3% of the time. Just reading which side of the target
-  BTC was on scored 70.4%. Kalshi's price normally reflects that already.
-- Win rate alone means nothing. Buying at 75¢ needs more than 75% wins, plus fees, to break even.
+- **No edge has been shown.** Backtest on 1,327 real Kalshi markets (14 days ending 27 Dec 2026),
+  $5 stake, fees and 1¢ slippage included, risk limits applied:
+
+  | Entry minute | Trades | Win rate | Net P&L | Max drawdown | 95% range of average P&L per trade |
+  |---|---|---|---|---|---|
+  | 2 | 122 | 74.6% | +$17.34 | $21.48 | -$0.38 to +$0.67 |
+  | 5 | 97 | 72.2% | -$25.95 | $40.37 | -$0.83 to +$0.29 |
+  | 10 | 40 | 72.5% | +$1.74 | $13.35 | -$0.90 to +$0.98 |
+
+  Every range includes zero, and the sign changes with the entry minute. That is what luck looks like.
+  Picking minute 2 because it won here would be fitting to noise.
+- A 72% win rate still lost money. Buying at 75¢ needs more than 75% wins, plus fees, to break even.
+- On direction alone (60 days of Coinbase data, minute 5) the signal was right 70.3% of the time;
+  just reading which side of the target BTC was on scored 70.4%.
 - The "AI" is a small statistical model (volatility-based probability with bounded tilts), not an LLM.
 - Whale data is Kalshi's anonymous trade tape. Individual traders cannot be identified or ranked.
 - Public market data was checked against live Kalshi. Anything needing an API key (WebSocket,
@@ -27,7 +37,8 @@ python -m sniper                   # dashboard at http://127.0.0.1:8000
 ```
 
 Paper trading needs no Kalshi account. Without an API key the bot polls Kalshi over REST;
-with one it also uses Kalshi's WebSocket.
+with one it also uses Kalshi's WebSocket. Without a key, Kalshi's rate limit is tight: an occasional
+`429 too many requests` under "Recent errors" is expected, and the bot backs off and retries.
 
 ## Phone access
 
@@ -50,7 +61,7 @@ keys) is a good place to test order handling first.
 
 ## How it trades
 
-Each second it reads the current market, order book, trade tape and BTC price, then estimates the
+Every one to two seconds it reads the current market, order book, trade tape and BTC price, then estimates the
 chance BTC finishes at or above the target. It buys only if **all** of these pass (see `.env.example`):
 confidence, edge after fees, price range, spread, depth, volume, time left, agreement with the market,
 and agreement between Coinbase and Binance.US.
@@ -83,7 +94,8 @@ python -m sniper train --days 60                  # refit weights; kept only if 
 python -m sniper report                           # your recorded paper and live results
 ```
 
-The Kalshi backtest is the one that matters. It has not been run yet, and it cannot include whale or
+The Kalshi backtest is the one that matters. It decides once per market at `--decide-at`, whereas the
+running bot enters at the first qualifying moment, so results will differ. It cannot include whale or
 order-book inputs, which Kalshi's price history does not contain. Markets settled more than about
 six weeks ago move to Kalshi's historical endpoints, which this tool does not read.
 
