@@ -95,8 +95,8 @@ class Signal:
 
 
 def taker_fee(contracts: float, price: float, rate: float, multiplier: float = 1.0) -> float:
-    """Rounded up to the next cent."""
-    return math.ceil(rate * multiplier * contracts * price * (1 - price) * 100 - 1e-7) / 100
+    """Rounded up to $0.0001, the balance precision for direct Kalshi members."""
+    return math.ceil(rate * multiplier * contracts * price * (1 - price) * 10_000 - 1e-7) / 10_000
 
 
 def size_order(stake: float, price: float, rate: float, multiplier: float = 1.0) -> int:

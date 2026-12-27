@@ -17,7 +17,8 @@ class Executor:
         self.s, self.db, self.risk, self.client = settings, db, risk, client
         self.lock = asyncio.Lock()
 
-    async def execute(self, mode: str, signal: Signal, close_ts: float, fee_multiplier: float = 1.0) -> dict:
+    async def execute(self, mode: str, signal: Signal, close_ts: float, fee_multiplier: float = 1.0,
+                      exchange_index: int | None = None) -> dict:
         async with self.lock:
             if not signal.tradable or signal.ask is None or signal.contracts < 1:
                 return {"ok": False, "reason": "signal not tradable"}
@@ -30,7 +31,7 @@ class Executor:
             cost = count * limit + taker_fee(count, limit, self.s.fee_rate, fee_multiplier)
             reasons = [] if count else ["stake buys no contracts"]
             if mode == "live":
-                reasons += await self._live_checks(signal.ticker, cost)
+                reasons += await self._live_checks(signal.ticker, cost, exchange_index)
             # last, with no await before the insert: an emergency stop pressed meanwhile still applies
             reasons += self.risk.check(mode, cost)
             if reasons:
@@ -48,7 +49,7 @@ class Executor:
                 await self._paper(trade_id, signal, count, limit, fee_multiplier)
             return {"ok": True, "trade_id": trade_id}
 
-    async def _live_checks(self, ticker: str, cost: float) -> list[str]:
+    async def _live_checks(self, ticker: str, cost: float, exchange_index: int | None) -> list[str]:
         if not self.s.live_trading_enabled:
             return ["LIVE_TRADING_ENABLED is false"]
         if self.db.rows("SELECT 1 FROM trades WHERE mode='live' AND status IN ('pending','unknown')"):
@@ -56,8 +57,8 @@ class Executor:
         try:
             if await self.client.position(ticker):
                 return ["Kalshi already shows a position in this market"]
-            if await self.client.balance() < cost:
-                return ["insufficient Kalshi balance"]
+            if await self.client.balance(exchange_index) < cost:
+                return [f"insufficient balance on Kalshi exchange shard {exchange_index}"]
         except (KalshiError, httpx.HTTPError) as e:
             return [f"account check failed: {e}"]
         return []
@@ -152,7 +153,7 @@ class Executor:
                     self.db.rows("SELECT client_order_id FROM trades WHERE ticker=?", (t["ticker"],))}
             for o in await self.client.orders(t["ticker"]):
                 if o.get("status") == "resting" and o.get("client_order_id") in ours:
-                    await self.client.cancel_order(o["order_id"])
+                    await self.client.cancel_order(o["order_id"], t["ticker"])
 
     async def settle(self) -> None:
         """Score finished trades from Kalshi's published result (paper and live alike)."""

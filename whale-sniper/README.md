@@ -11,8 +11,8 @@ It starts in **paper mode**.
 - Win rate alone means nothing. Buying at 75¢ needs more than 75% wins, plus fees, to break even.
 - The "AI" is a small statistical model (volatility-based probability with bounded tilts), not an LLM.
 - Whale data is Kalshi's anonymous trade tape. Individual traders cannot be identified or ranked.
-- It was built without access to Kalshi's servers. Run `python -m sniper check`, then paper trade,
-  before anything else.
+- Public market data was checked against live Kalshi. Anything needing an API key (WebSocket,
+  balance, orders, fills) has only been tested against a fake exchange. Try it on demo first.
 
 ## Install (Python 3.10+)
 
@@ -41,6 +41,9 @@ Tailscale, or put an HTTPS reverse proxy in front.
 2. In `.env`: `KALSHI_API_KEY_ID`, `KALSHI_PRIVATE_KEY_PATH`, `DASHBOARD_PASSWORD`,
    `LIVE_TRADING_ENABLED=true`. Restart and run `python -m sniper check`.
 3. On the dashboard press **Enable real money** and type `ENABLE LIVE TRADING`.
+
+The BTC 15-minute markets trade on **exchange shard 2** (crypto). Money must be on that shard:
+move it at kalshi.com/account/exchange-indexes. API orders do not transfer it for you.
 
 A restart always returns to paper mode. Kalshi's demo exchange (`KALSHI_ENV=demo`, with separate demo
 keys) is a good place to test order handling first.
@@ -81,14 +84,15 @@ python -m sniper report                           # your recorded paper and live
 ```
 
 The Kalshi backtest is the one that matters. It has not been run yet, and it cannot include whale or
-order-book inputs, which Kalshi's price history does not contain. Older markets move to Kalshi's
-historical endpoints, which this tool does not read, so long ranges may return fewer markets.
+order-book inputs, which Kalshi's price history does not contain. Markets settled more than about
+six weeks ago move to Kalshi's historical endpoints, which this tool does not read.
 
 Win rate, drawdown, fees and slippage on the dashboard come only from settled trades in the database.
 
 ## Things to verify
 
-- **Fee rate.** `FEE_RATE=0.07` is an assumption; compare with Kalshi's current fee schedule.
+- **Fee rate.** `FEE_RATE=0.07` is an assumption (the rate is not in the API docs); compare with
+  Kalshi's fee schedule. Real trades record the actual fee from your fills.
 - **Settlement.** Kalshi settles on CF Benchmarks' BRTI, not on Coinbase. The bot corrects for the gap
   at market open, but near the target the two can still disagree.
 - **Binance.** `api.binance.com` refuses US connections, so Binance.US is the default.

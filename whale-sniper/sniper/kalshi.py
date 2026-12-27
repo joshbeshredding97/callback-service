@@ -105,28 +105,29 @@ class OrderBook:
 
 
 class KalshiClient:
-    def __init__(self, base_url: str, signer: Signer | None = None, http: httpx.AsyncClient | None = None):
+    def __init__(self, base_url: str, signer: Signer | None = None, http: httpx.AsyncClient | None = None,
+                 trade_url: str | None = None):
         self.base_url = base_url.rstrip("/")
+        self.trade_url = (trade_url or base_url).rstrip("/")
         self.signer = signer
         self.http = http or httpx.AsyncClient(timeout=8.0)
 
     async def request(self, method: str, path: str, *, params=None, body=None, auth=False):
-        url = self.base_url + path
-        for attempt in range(3):
-            headers = {}
-            if auth:
-                if not self.signer:
-                    raise KalshiError(401, "API credentials are not configured")
-                headers = self.signer.headers(method, url)
+        url = (self.base_url if method == "GET" else self.trade_url) + path
+        for attempt in range(5):
+            if auth and not self.signer:
+                raise KalshiError(401, "API credentials are not configured")
+            # reads are signed too when possible: unauthenticated rate limits are much tighter
+            headers = self.signer.headers(method, url) if self.signer else {}
             try:
                 r = await self.http.request(method, url, params=params, json=body, headers=headers)
             except httpx.TransportError:
                 # Only reads are retried. A retried order could be a duplicate order.
-                if method != "GET" or attempt == 2:
+                if method != "GET" or attempt == 4:
                     raise
                 await asyncio.sleep(0.5 * 2 ** attempt)
                 continue
-            if r.status_code in (429, 500, 502, 503, 504) and method == "GET" and attempt < 2:
+            if r.status_code in (429, 500, 502, 503, 504) and method == "GET" and attempt < 4:
                 await asyncio.sleep(0.5 * 2 ** attempt)
                 continue
             if r.status_code >= 400:
@@ -176,8 +177,12 @@ class KalshiClient:
         return data.get("candlesticks") or []
 
     # --- account ---
-    async def balance(self) -> float:
+    async def balance(self, exchange_index: int | None = None) -> float:
+        """Cash on the market's exchange shard: orders can only spend money held there."""
         data = await self.request("GET", "/portfolio/balance", auth=True)
+        breakdown = data.get("balance_breakdown")
+        if exchange_index is not None and breakdown:
+            return sum(num(b.get("balance")) for b in breakdown if b.get("exchange_index") == exchange_index)
         return num(data["balance_dollars"]) if data.get("balance_dollars") else num(data.get("balance")) / 100
 
     async def position(self, ticker: str) -> float:
@@ -206,8 +211,10 @@ class KalshiClient:
         data = await self.request("GET", "/portfolio/fills", params={"order_id": order_id, "limit": 200}, auth=True)
         return data.get("fills") or []
 
-    async def cancel_order(self, order_id: str) -> None:
-        await self.request("DELETE", f"/portfolio/events/orders/{order_id}", auth=True)
+    async def cancel_order(self, order_id: str, ticker: str) -> None:
+        # market_ticker routes the cancel to the right exchange shard
+        await self.request("DELETE", f"/portfolio/events/orders/{order_id}", auth=True,
+                           params={"market_ticker": ticker})
 
 
 class MarketStream:
@@ -240,9 +247,12 @@ class MarketStream:
                 raise ConnectionError("order book sequence gap")
             self._seq[sid] = seq
             if kind == "orderbook_snapshot":
-                self.book.load(msg.get("yes_dollars_fp"), msg.get("no_dollars_fp"))
+                # use_yes_price sends NO levels on the YES scale; convert back to NO bids
+                no = [(1 - float(p), c) for p, c in msg.get("no_dollars_fp") or []]
+                self.book.load(msg.get("yes_dollars_fp"), no)
             else:
-                self.book.apply_delta(msg["side"], msg["price_dollars"], msg["delta_fp"])
+                price = float(msg["price_dollars"])
+                self.book.apply_delta(msg["side"], price if msg["side"] == "yes" else 1 - price, msg["delta_fp"])
         elif kind == "trade":
             self.on_trade({**msg, "ticker": msg["market_ticker"]})
 
@@ -260,7 +270,8 @@ class MarketStream:
                 async with websockets.connect(self.url, additional_headers=self.signer.headers("GET", self.url),
                                               open_timeout=10) as ws:
                     await ws.send(json.dumps({"id": 1, "cmd": "subscribe", "params": {
-                        "channels": ["orderbook_delta", "trade"], "market_tickers": [self.ticker]}}))
+                        "channels": ["orderbook_delta", "trade"], "market_tickers": [self.ticker],
+                        "use_yes_price": True}}))
                     self.connected, backoff = True, 1
                     while not self._changed.is_set():
                         try:

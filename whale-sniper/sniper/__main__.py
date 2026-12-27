@@ -52,11 +52,23 @@ async def check(s: Settings) -> int:
         series = await engine.client.series(s.series_ticker)
         if not m.get("floor_strike"):
             raise RuntimeError("market has no floor_strike; the bot would not trade")
-        return (f"{m['ticker']} target={m['floor_strike']} yes {book.best_bid('yes')}/{book.best_ask('yes')} "
+        return (f"{m['ticker']} shard={m.get('exchange_index')} target={m['floor_strike']} yes {book.best_bid('yes')}/{book.best_ask('yes')} "
                 f"trades={len(trades)} fee={series.get('fee_type')} x{series.get('fee_multiplier')}")
 
     await probe("Coinbase", coinbase())
+    async def btc_stream(url, subscribe=None, wanted="p"):
+        import websockets
+        async with websockets.connect(url, open_timeout=10, max_size=2 ** 22) as ws:
+            if subscribe:
+                await ws.send(json.dumps(subscribe))
+            while True:
+                m = json.loads(await asyncio.wait_for(ws.recv(), 20))
+                if wanted in m:
+                    return f"trade at {m[wanted]}"
+
     await probe("Binance", binance())
+    await probe("Coinbase WebSocket", btc_stream(
+        s.coinbase_ws, {"type": "subscribe", "product_ids": ["BTC-USD"], "channels": ["matches"]}, "price"))
     await probe("Kalshi market data", kalshi())
     if s.has_credentials:
         async def account():

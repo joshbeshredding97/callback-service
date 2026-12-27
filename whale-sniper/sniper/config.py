@@ -6,9 +6,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MAX_STAKE_USD = 25.0  # hard ceiling, deliberately not configurable
 
+# (reads, order writes, websocket). Kalshi also offers external-api-read.kalshi.com for reads;
+# the shared api.elections host remains supported and is the one this was tested against.
 KALSHI_URLS = {
-    "prod": ("https://external-api.kalshi.com/trade-api/v2", "wss://api.elections.kalshi.com/trade-api/ws/v2"),
-    "demo": ("https://demo-api.kalshi.co/trade-api/v2", "wss://demo-api.kalshi.co/trade-api/ws/v2"),
+    "prod": ("https://api.elections.kalshi.com/trade-api/v2", "https://external-api.kalshi.com/trade-api/v2",
+             "wss://api.elections.kalshi.com/trade-api/ws/v2"),
+    "demo": ("https://demo-api.kalshi.co/trade-api/v2", "https://demo-api.kalshi.co/trade-api/v2",
+             "wss://demo-api.kalshi.co/trade-api/ws/v2"),
 }
 
 
@@ -89,8 +93,12 @@ class Settings:
         return KALSHI_URLS[self.kalshi_env][0]
 
     @property
-    def ws_url(self) -> str:
+    def trade_url(self) -> str:
         return KALSHI_URLS[self.kalshi_env][1]
+
+    @property
+    def ws_url(self) -> str:
+        return KALSHI_URLS[self.kalshi_env][2]
 
     @property
     def has_credentials(self) -> bool:

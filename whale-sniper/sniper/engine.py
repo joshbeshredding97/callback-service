@@ -30,7 +30,7 @@ class Engine:
         signer = None
         if settings.has_credentials:
             signer = Signer(settings.kalshi_api_key_id, Path(settings.kalshi_private_key_path).expanduser().read_bytes())
-        self.client = client or KalshiClient(settings.rest_url, signer)
+        self.client = client or KalshiClient(settings.rest_url, signer, trade_url=settings.trade_url)
         self.btc = btc or BtcFeed(settings)
         self.risk = RiskManager(settings, db)
         self.executor = Executor(settings, db, self.risk, self.client)
@@ -122,13 +122,13 @@ class Engine:
         ws = self.stream
         if ws and ws.connected and time.time() - ws.book.updated < 5:
             self.book = ws.book
-        elif self._due("book", 1):
+        elif self._due("book", 1 if self.client.signer else 2):  # gentler without a key
             self.book = await self.client.orderbook(ticker)
         # REST tape is polled even with the socket up, to backfill anything missed
-        if self._due("trades", 10 if ws and ws.connected else 2):
+        if self._due("trades", 10 if ws and ws.connected else 2 if self.client.signer else 4):
             opened = int(parse_ts(self.market["open_time"]))
             latest = max((t["ts"] for t in self.whales.trades), default=opened)
-            for t in await self.client.trades(ticker, max(opened, int(latest) - 30)):
+            for t in await self.client.trades(ticker, max(opened, int(latest) - 5)):
                 self.whales.add(t)
         if not self.book or time.time() - self.book.updated > 5:
             self.signal, self.status = None, "order book is stale"
@@ -167,7 +167,8 @@ class Engine:
             self._record_signal(now)
         if self.signal.tradable and self.auto_trade and not self.risk.stopped:
             if not self.db.rows("SELECT 1 FROM trades WHERE mode=? AND ticker=?", (self.mode, ticker)):
-                result = await self.executor.execute(self.mode, self.signal, close_ts, self.fee_multiplier)
+                result = await self.executor.execute(self.mode, self.signal, close_ts, self.fee_multiplier,
+                                                     self.market.get("exchange_index"))
                 if result["ok"]:
                     self._record_signal(now)
                 elif self._due("refused", 30):

@@ -220,21 +220,29 @@ async def backtest_command(s, source: str, days: float, decide_at: int) -> int:
         print("Kalshi returned no settled markets for this period")
         return 1
     candles = await history(s, int(min(parse_ts(m["open_time"]) for m in markets)) - 7200, end)
+    cache = s.database.parent / "kalshi_candles.json"  # settled history never changes
+    quotes = json.loads(cache.read_text()) if cache.exists() else {}
     trades, usable, errors = [], 0, 0
     for i, m in enumerate(markets):
-        try:
-            k = await client.candlesticks(s.series_ticker, m["ticker"], int(parse_ts(m["open_time"])),
-                                          int(parse_ts(m["close_time"])))
-        except Exception:
-            errors += 1
-            continue
+        k = quotes.get(m["ticker"])
+        if k is None:
+            try:
+                k = await client.candlesticks(s.series_ticker, m["ticker"], int(parse_ts(m["open_time"])),
+                                              int(parse_ts(m["close_time"])))
+            except Exception:
+                errors += 1
+                continue
+            if k:
+                quotes[m["ticker"]] = k
+            await asyncio.sleep(0.15)
         usable += bool(k)
         t = simulate_market(s, m, k, candles, decide_at, mult, model)
         if t:
             trades.append(t)
         if i % 100 == 99:
-            print(f"  {i + 1}/{len(markets)} markets")
-        await asyncio.sleep(0.1)
+            print(f"  {i + 1}/{len(markets)} markets", flush=True)
+            cache.write_text(json.dumps(quotes))
+    cache.write_text(json.dumps(quotes))
     taken = apply_risk_limits(s, trades)
     r = stats.summarize([t["pnl"] for t in taken])
     r.pop("curve")

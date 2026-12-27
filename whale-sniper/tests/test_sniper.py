@@ -115,8 +115,9 @@ def test_websocket_snapshot_delta_and_gap():
     st.handle({"type": "orderbook_snapshot", "sid": 1, "seq": 1,
                "msg": {"market_ticker": "T", "yes_dollars_fp": [["0.4000", "10.00"]]}})
     st.handle({"type": "orderbook_delta", "sid": 1, "seq": 2,
-               "msg": {"market_ticker": "T", "side": "no", "price_dollars": "0.5500", "delta_fp": "3.00"}})
-    assert st.book.best_ask("yes") == 0.45
+               "msg": {"market_ticker": "T", "side": "no", "price_dollars": "0.4500", "delta_fp": "3.00"}})
+    # NO levels arrive on the YES scale: 0.45 is an offer to sell YES at 0.45
+    assert st.book.best_ask("yes") == 0.45 and st.book.best_bid("no") == 0.55
     st.handle({"type": "trade", "sid": 2, "seq": 1, "msg": {"market_ticker": "T", "trade_id": "a"}})
     assert got[0]["ticker"] == "T"
     with pytest.raises(ConnectionError):
@@ -138,7 +139,8 @@ def test_fair_probability_behaves():
 
 
 def test_fees_and_sizing_never_exceed_stake():
-    assert signals.taker_fee(10, 0.5, 0.07) == 0.18
+    assert signals.taker_fee(10, 0.5, 0.07) == 0.175
+    assert signals.taker_fee(3, 0.37, 0.07) == 0.049
     for cents in range(10, 91):
         p = cents / 100
         n = signals.size_order(5, p, 0.07)
@@ -260,6 +262,21 @@ def test_stop_pressed_during_live_account_checks_blocks_the_order():
     ex.client = fake.client()
     assert "emergency stop" in asyncio.run(ex.execute("live", sig(), time.time() + 60))["reason"]
     assert fake.posts == 0
+
+
+def test_balance_is_read_from_the_markets_shard_and_reads_use_the_read_host():
+    hosts = []
+
+    def handler(req):
+        hosts.append((req.method, req.url.host))
+        return httpx.Response(200, json={"balance_dollars": "100.00", "balance_breakdown": [
+            {"exchange_index": 0, "balance": "98.00"}, {"exchange_index": 2, "balance": "2.00"}]})
+
+    client = KalshiClient("https://read.test", Signer("k", PEM),
+                          httpx.AsyncClient(transport=httpx.MockTransport(handler)), trade_url="https://trade.test")
+    assert asyncio.run(client.balance(2)) == 2 and asyncio.run(client.balance()) == 100
+    asyncio.run(client.cancel_order("o", "T"))
+    assert hosts == [("GET", "read.test"), ("GET", "read.test"), ("DELETE", "trade.test")]
 
 
 def test_whale_flow_and_follow_through():
