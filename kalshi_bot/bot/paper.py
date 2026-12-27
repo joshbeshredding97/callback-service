@@ -89,10 +89,13 @@ class PaperBroker:
         budget = base * self.settings.max_daily_loss_pct / 100 + min(0.0, pnl) - self.open_risk()
         by_risk = max(0.0, min(equity * self.settings.risk_per_trade_pct / 100, budget)) / per_contract
         exposure = sum(t["entry"] * t["remaining"] for t in self.open_trades())
-        ceiling = equity * self.settings.max_leverage
-        room = min(ceiling - exposure, ceiling * self.settings.max_position_pct / 100)
+        room = min(equity * self.settings.max_leverage - exposure, self.exposure_cap())
         by_leverage = max(0.0, room) / entry
         return math.floor(min(by_risk, by_leverage) / CONTRACT_STEP) * CONTRACT_STEP
+
+    def exposure_cap(self) -> float:
+        """Largest position value one paper trade may have."""
+        return max(0.0, self.equity()) * self.settings.max_position_pct / 100
 
     def _slipped(self, price: float, side: str) -> float:
         adjust = self.settings.slippage_bps / 10_000
@@ -120,6 +123,11 @@ class PaperBroker:
         if fill is None:
             return None, "order book too thin to fill"
         fill = self._slipped(fill, side)
+        # Sizing used the planned entry; a worse fill must not push value past the cap.
+        allowed = math.floor(self.exposure_cap() / fill / CONTRACT_STEP) * CONTRACT_STEP
+        contracts = round(min(contracts, allowed), 2)
+        if contracts < CONTRACT_STEP:
+            return None, "no room within risk and leverage limits"
         if (fill - plan["stop"]) * direction <= 0 or (plan["tp1"] - fill) * direction <= 0:
             return None, "price moved past the plan before entry"
         fee_bps = self.fee_for(state.ticker)
@@ -276,7 +284,10 @@ class PaperBroker:
             "max_drawdown_pct": 100 * self.max_drawdown,
             "fees_paid": totals["fees"], "funding_paid": totals["funding"],
             "daily_pnl": daily, "halted_daily_loss": self.halted(now),
-            "signals_recorded": signal_count,
+            "signals_recorded": signal_count, "simulated": True,
+            "max_position_pct": self.settings.max_position_pct,
+            "max_position_value": self.exposure_cap(),
+            "open_exposure": sum(t["entry"] * t["remaining"] for t in self.open_trades()),
         }
 
 

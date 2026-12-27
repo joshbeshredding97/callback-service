@@ -33,9 +33,14 @@ CREATE TABLE IF NOT EXISTS paper_fills(
   contracts REAL, price REAL, fee REAL);
 CREATE TABLE IF NOT EXISTS performance(
   ts INTEGER, equity REAL, realized REAL, unrealized REAL);
-CREATE TABLE IF NOT EXISTS alerts(
-  id INTEGER PRIMARY KEY, ts REAL, key TEXT, category TEXT, message TEXT, delivery TEXT);
-CREATE INDEX IF NOT EXISTS idx_alert_key ON alerts(key, ts);
+CREATE TABLE IF NOT EXISTS notifications(
+  id INTEGER PRIMARY KEY, ts REAL, key TEXT, category TEXT, source TEXT, sound TEXT,
+  popup INTEGER, message TEXT, read INTEGER);
+CREATE TABLE IF NOT EXISTS poly_trades(
+  key TEXT PRIMARY KEY, ts INTEGER, wallet TEXT, name TEXT, side TEXT, outcome TEXT,
+  title TEXT, shares REAL, price REAL, usd REAL, rank INTEGER);
+CREATE INDEX IF NOT EXISTS idx_note_key ON notifications(key, ts);
+CREATE INDEX IF NOT EXISTS idx_poly_ts ON poly_trades(ts);
 CREATE INDEX IF NOT EXISTS idx_whale_ts ON whale_events(ts_ms);
 CREATE INDEX IF NOT EXISTS idx_large_ts ON large_trades(ts_ms);
 CREATE INDEX IF NOT EXISTS idx_snap ON market_snapshots(ticker, ts);

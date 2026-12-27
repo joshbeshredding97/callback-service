@@ -14,7 +14,7 @@ from .auth import KalshiSigner
 from .config import Settings
 from .db import Database
 from .rest import KalshiError, KalshiRest
-from .state import MarketState, iso_to_ms, num, parse_market
+from .state import MarketState, iso_to_ms, num, parse_market, positive
 from .ws import KalshiFeedSocket
 
 log = logging.getLogger(__name__)
@@ -32,6 +32,8 @@ class Feed:
         self.db = db
         self.signer = signer
         self.states: dict[str, MarketState] = {}  # keyed by asset
+        self.all_markets: list[dict] = []  # every Kalshi perpetual, for the activity view
+        self.all_markets_at = 0.0
         self.unavailable: dict[str, str] = {}
         self.exchange_active: bool | None = None
         self.status_updated = 0.0
@@ -51,7 +53,7 @@ class Feed:
 
     async def discover(self) -> None:
         """Verify candidate tickers against Kalshi's market list before using them."""
-        listed = {m.get("ticker"): m for m in await self.rest.markets()}
+        listed = self._remember(await self.rest.markets())
         for asset, ticker in self.settings.markets.items():
             meta = parse_market(listed.get(ticker))
             if meta is None:
@@ -104,8 +106,32 @@ class Feed:
             state.funding_rate = num(data.get("funding_rate"))
             state.next_funding_ms = iso_to_ms(data.get("next_funding_time"))
 
+    def _remember(self, markets: list[dict]) -> dict:
+        rows = []
+        for m in markets:
+            price = positive(m.get("price"))
+            if not m.get("ticker") or price is None:
+                continue
+            long_v, short_v = num(m.get("taker_long_volume_24h")), num(m.get("taker_short_volume_24h"))
+            total = (long_v or 0) + (short_v or 0)
+            rows.append({
+                "ticker": m["ticker"], "title": m.get("title", ""),
+                "asset_class": m.get("asset_class") or "Other", "status": m.get("status"),
+                "price": price,
+                "volume_24h": num(m.get("volume_24h_notional_value_dollars")),
+                "open_interest": num(m.get("open_interest_notional_value_dollars")),
+                "buy_pct_24h": 100 * long_v / total if total and long_v is not None else None,
+            })
+        rows.sort(key=lambda r: -(r["volume_24h"] or 0))
+        self.all_markets, self.all_markets_at = rows, time.time()
+        return {m.get("ticker"): m for m in markets}
+
+    async def pull_all_markets(self) -> None:
+        if time.time() - self.all_markets_at >= 15:  # REST polling already refreshes it
+            self._remember(await self.rest.markets())
+
     async def pull_tickers(self) -> None:
-        listed = {m.get("ticker"): m for m in await self.rest.markets()}
+        listed = self._remember(await self.rest.markets())
         for state in self.states.values():
             raw = listed.get(state.ticker)
             if raw is None:
@@ -170,6 +196,7 @@ class Feed:
             spawn(self._loop(f"funding {s.asset}", 60.0, lambda s=s: self.pull_funding(s)))
         spawn(self._loop("tickers", 2.0, self.pull_tickers, True))
         spawn(self._loop("status", 15.0, self.pull_status))
+        spawn(self._loop("all markets", 15.0, self.pull_all_markets))
         if self.signer is not None:
             by_ticker = {s.ticker: s for s in self.states.values()}
             self.socket = KalshiFeedSocket(self.settings.ws_url, self.signer, by_ticker,

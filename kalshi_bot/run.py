@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Entry point.  python run.py [serve|verify|test-telegram]"""
+"""Entry point.  python run.py [serve|verify]"""
 import asyncio
 import sys
 

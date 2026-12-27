@@ -64,3 +64,26 @@ footer { color: var(--muted); font-size: 12px; padding: 0 16px 24px; }
   .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
+.btn, select { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer; }
+.btn[aria-pressed="true"] { border-color: var(--up); }
+#center { margin: 8px 16px 0; }
+.sound-options { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 8px; }
+.test-row { margin-left: 0; color: var(--muted); }
+.src { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; margin-left: 4px; white-space: nowrap; color: var(--text); }
+.src.live { border-color: var(--up); }
+.src.stale { border-color: var(--warn); color: var(--warn); }
+.src.sim { border: 1px dashed var(--ema9); }
+.src.test { border: 1px dashed var(--warn); color: var(--warn); }
+li.unread { border-left: 3px solid var(--ema9); padding-left: 8px; }
+#toasts { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); display: grid; gap: 8px; width: min(380px, calc(100vw - 24px)); z-index: 10; }
+.toast { background: #252527; border: 1px solid var(--line); border-left: 4px solid var(--ema9); border-radius: 10px; padding: 10px 12px; white-space: pre-line; overflow-wrap: anywhere; box-shadow: 0 6px 20px #0008; cursor: pointer; }
+.toast.buy { border-left-color: var(--up); } .toast.sell { border-left-color: var(--down); }
+.toast.warning { border-left-color: var(--warn); }
+.entry { margin: 6px 0 0; font-size: 12px; }
+a { color: inherit; }
+td.wrap { white-space: normal; text-align: left; min-width: 180px; }
+#poly-whales { max-height: none; }
+#poly-trades td:nth-child(5), #poly-large td:nth-child(5) { white-space: normal; min-width: 150px; text-align: left; }
+#poly-trades th:nth-child(5), #poly-large th:nth-child(5) { text-align: left; }
+#poly-trades th, #poly-trades td, #poly-large th, #poly-large td { padding-left: 5px; padding-right: 5px; }

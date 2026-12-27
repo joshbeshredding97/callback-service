@@ -25,9 +25,10 @@ const sideWord = (s) => s === "buy" ? "BUY" : s === "sell" ? "SELL" : "block";
 // replaceChildren would print "null" for absent elements, so filter them out.
 const fill = (id, ...children) => $(id).replaceChildren(...children.filter(Boolean));
 
+const ACTIONS = {"STRONG LONG": "STRONG BUY", "LONG": "BUY", "WAIT": "WAIT", "SHORT": "SELL", "STRONG SHORT": "STRONG SELL"};
 function badge(signal) {
   const cls = ["badge", signal.endsWith("LONG") ? "long" : signal.endsWith("SHORT") ? "short" : "", signal.startsWith("STRONG") ? "strong" : ""];
-  return el("span", {class: cls.join(" "), text: signal});
+  return el("span", {class: cls.join(" "), text: ACTIONS[signal], title: signal});
 }
 function pressure(buy) {
   const bar = el("div", {class: "pressure"});
@@ -50,8 +51,9 @@ function renderStatus() {
   $("status").replaceChildren(
     chip("Feed: " + state.mode, !state.mode.includes("down")),
     chip("Kalshi " + state.env + (state.exchange_trading ? " trading" : " not confirmed open"), state.exchange_trading === true),
-    chip(state.telegram.enabled ? `Telegram on (${state.telegram.sent} sent, ${state.telegram.failed} failed)` : "Telegram not set up", state.telegram.enabled && !state.telegram.last_error),
-    el("span", {class: "chip", text: "PAPER MODE"}));
+    state.polymarket.enabled ? chip(state.polymarket.stale ? "Polymarket stale" : "Polymarket connected", !state.polymarket.stale) : el("span", {class: "chip", text: "Polymarket off"}),
+    el("span", {class: "chip", text: "PAPER TRADING (simulated)"}));
+  renderSources();
 }
 
 function renderCards() {
@@ -61,6 +63,7 @@ function renderCards() {
       el("div", {class: "top"}, el("strong", {text: a}), badge(s ? s.confirmed_signal : "WAIT")),
       el("div", {class: "price", text: usd(m.underlying, m.underlying > 100 ? 2 : 4)}),
       el("div", {class: "sub", text: `${px(m.mid)} per contract (${m.title})`}),
+      el("div", {class: "entry", text: s && s.shown_plan ? `Entry ${px(s.shown_plan.entry)} · confidence ${s.shown_confidence}/100` : s && s.confirmed_signal !== "WAIT" ? "Entry — · awaiting a fresh reading" : "Entry — · no active BUY or SELL"}),
       pressure(f.buy_pct),
       el("div", {class: "row sub"}, el("span", {text: "Buy " + pct(f.buy_pct)}), el("span", {text: "Sell " + pct(f.sell_pct)})),
       el("div", {class: "row sub"}, el("span", {text: "Whale score"}), el("span", {text: has(f.whale_score) ? f.whale_score + "/100" : DASH})),
@@ -74,14 +77,15 @@ function renderCards() {
 function renderSignal() {
   const m = state.markets[asset];
   if (!m || !m.signal) { $("signal").replaceChildren(el("p", {class: "note", text: "Waiting for data."})); return; }
-  const s = m.signal, f = m.flow, plan = s.plan;
+  const s = m.signal, f = m.flow, plan = s.shown_plan;
   const box = (label, value) => el("div", {}, el("span", {class: "sub", text: label}), el("b", {text: value}));
   fill("signal",
     el("div", {class: "row"}, el("strong", {text: `${asset} ${s.ticker}`}), badge(s.confirmed_signal)),
-    s.signal !== s.confirmed_signal ? el("p", {class: "note", text: `Latest reading: ${s.signal} (waiting for confirmation)`}) : null,
+    el("p", {class: "note", text: "BUY = open a long. SELL = open a short. You place any order yourself."}),
+    s.signal !== s.confirmed_signal ? el("p", {class: "note", text: `Latest reading: ${ACTIONS[s.signal]} (waiting for confirmation)`}) : null,
     el("div", {class: "levels"},
       box("Current price", px(s.price)), box("Suggested entry", px(plan && plan.entry)),
-      box("Stop loss", px(plan && plan.stop)), box("Confidence", has(s.confidence) ? s.confidence + "/100" : DASH),
+      box("Stop loss", px(plan && plan.stop)), box("Confidence", has(s.shown_confidence) ? s.shown_confidence + "/100" : DASH),
       box("Take profit 1", px(plan && plan.tp1)), box("Take profit 2", px(plan && plan.tp2)),
       box("R:R gross / net", plan ? `${plan.risk_reward} / ${plan.net_risk_reward}` : DASH),
       box("Whale score", has(f.whale_score) ? f.whale_score + "/100" : DASH)),
@@ -97,7 +101,7 @@ function feed(id, items, empty, time, text) {
 
 function renderTables() {
   feed("whales", state.whale_feed, "No unusual activity recorded yet.", (e) => e.ts_ms, (e) => e.message);
-  feed("alerts", state.alerts, "No alerts yet.", (e) => e.ts * 1000, (e) => `${e.message.split("\n")[0]} [${e.delivery}]`);
+  renderNotifications(); renderPolymarket(); renderAllMarkets();
   $("largest").replaceChildren(table(["Market", "Time", "Side", "Price", "Value"],
     state.largest_trades.map((t) => [assetOf(t.ticker), clock(t.ts_ms), sideWord(t.side), px(t.price), usd(t.notional)]),
     "No trades above the large-trade threshold yet."));
@@ -107,15 +111,121 @@ function renderTables() {
     stat("Equity", usd(p.equity, 2)), stat("Total P&L", money(p.total_pnl)), stat("Today (UTC)", money(p.daily_pnl)),
     stat("Win rate", pct(p.win_rate, 1)), stat("Won / lost", `${p.winning_trades} / ${p.losing_trades}`),
     stat("Max drawdown", pct(p.max_drawdown_pct, 2)), stat("Fees", usd(p.fees_paid, 2)),
-    stat("Funding paid", usd(p.funding_paid, 2)), stat("Signals recorded", String(p.signals_recorded)));
+    stat("Funding paid", usd(p.funding_paid, 2)), stat("Signals recorded", String(p.signals_recorded)),
+    stat(`Max per trade (${p.max_position_pct}%)`, usd(p.max_position_value, 2)), stat("Open exposure", usd(p.open_exposure, 2)));
   const bps = [...new Set(Object.values(state.fee.bps))].join(", ");
   $("fee-note").textContent = `Taker fee ${bps} bps per side: ${state.fee.source}.` + (p.halted_daily_loss ? " Daily loss limit reached: no new paper entries." : "");
   $("trades").replaceChildren(table(["Market", "Side", "Status", "Opened", "Entry", "Stop", "TP1", "TP2", "Exit", "Fees", "Funding", "Net P&L", "Reason"],
-    state.paper.trades.map((t) => [t.asset, t.direction, t.status, clock(t.opened_ms), px(t.entry), px(t.stop), px(t.tp1), px(t.tp2), px(t.exit), usd(t.fees, 2), usd(t.funding, 2), money(t.net_pnl), (t.exit_reason || DASH).replaceAll("_", " ")]),
+    state.paper.trades.map((t) => [t.asset, t.direction === "LONG" ? "BUY (long)" : "SELL (short)", t.status, clock(t.opened_ms), px(t.entry), px(t.stop), px(t.tp1), px(t.tp2), px(t.exit), usd(t.fees, 2), usd(t.funding, 2), money(t.net_pnl), (t.exit_reason || DASH).replaceAll("_", " ")]),
     "No paper trades yet. One opens when a confirmed signal passes the risk checks."));
   $("history").replaceChildren(table(["Market", "Time", "Signal", "Price", "Entry", "Stop", "TP1", "TP2", "Confidence", "Whale"],
     state.signal_history.map((s) => [s.asset, clock(s.ts_ms), badge(s.signal), px(s.price), px(s.entry), px(s.stop), px(s.tp1), px(s.tp2), has(s.confidence) ? String(s.confidence) : DASH, has(s.whale_score) ? String(s.whale_score) : DASH]),
     "No confirmed signal changes yet."));
+}
+
+// --- data source labels: LIVE only while data is actually arriving ---
+let connected = false;
+function renderSources() {
+  const kalshiOk = connected && Object.values(state.markets).every((m) => m.signal && m.signal.data_ok);
+  const polyOk = connected && state.polymarket.enabled && !state.polymarket.stale;
+  for (const node of document.querySelectorAll(".src[data-src]")) {
+    const poly = node.dataset.src === "polymarket", ok = poly ? polyOk : kalshiOk;
+    node.textContent = `${ok ? "LIVE" : "STALE"} · ${poly ? "Polymarket" : "Kalshi"}`;
+    node.className = "src " + (ok ? "live" : "stale");
+  }
+}
+
+// --- notifications and sound ---
+const TONES = {buy: [[660, 0], [880, 0.16]], sell: [[880, 0], [550, 0.16]], warning: [[440, 0], [440, 0.2], [440, 0.4]], whale: [[300, 0]]};
+let audio = null, lastId = null;
+const soundOn = () => audio !== null && audio.state === "running";
+function play(kind) {
+  if (!soundOn() || !TONES[kind]) return;
+  for (const [frequency, delay] of TONES[kind]) {
+    const osc = audio.createOscillator(), gain = audio.createGain(), at = audio.currentTime + delay;
+    osc.type = kind === "warning" ? "square" : "sine";
+    osc.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(kind === "warning" ? 0.12 : 0.25, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.15);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(at); osc.stop(at + 0.16);
+  }
+}
+function soundButton() {
+  $("sound").textContent = soundOn() ? "🔊 Sound on" : "🔇 Enable sound";
+  $("sound").setAttribute("aria-pressed", String(soundOn()));
+}
+const tag = (source) => source === "paper" ? el("span", {class: "src sim", text: "SIMULATED"})
+  : source === "test" ? el("span", {class: "src test", text: "TEST"})
+  : el("span", {class: "src", text: source === "polymarket" ? "Polymarket" : "Kalshi"});
+
+function toast(n) {
+  const node = el("div", {class: "toast " + (n.sound || "")}, tag(n.source), el("div", {text: n.message.split("\n").slice(0, 4).join("\n")}));
+  node.onclick = () => node.remove();
+  $("toasts").append(node);
+  while ($("toasts").children.length > 4) $("toasts").firstChild.remove();
+  setTimeout(() => node.remove(), n.sound === "warning" ? 30000 : 12000);
+}
+function announce(items) {
+  const newest = items.reduce((max, n) => Math.max(max, n.id), 0);
+  if (lastId === null) { lastId = newest; return; }  // the backlog stays silent
+  const fresh = items.filter((n) => n.id > lastId && n.popup).reverse();
+  lastId = Math.max(lastId, newest);
+  fresh.slice(-4).forEach(toast);
+  // One sound per update, the most urgent first.
+  const wanted = fresh.map((n) => n.sound).filter((s) => s && $(s === "whale" ? "snd-whales" : "snd-signals").checked);
+  const pick = ["warning", "buy", "sell", "whale"].find((s) => wanted.includes(s));
+  if (pick) play(pick);
+}
+function renderNotifications() {
+  $("unread").textContent = String(state.unread);
+  document.title = (state.unread ? `(${state.unread}) ` : "") + "Kalshi Perps Whale Desk";
+  $("notifications").replaceChildren(...(state.notifications.length ? state.notifications.map((n) =>
+    el("li", {class: n.read || !n.popup ? "" : "unread"}, el("time", {text: clock(n.ts * 1000)}), tag(n.source), " " + n.message.split("\n")[0]))
+    : [el("li", {class: "note", text: "No notifications yet."})]));
+}
+
+// --- Polymarket (a separate exchange; information only) ---
+const ago = (s) => { const d = Math.max(0, Date.now() / 1000 - s); return d < 90 ? Math.round(d) + "s ago" : d < 5400 ? Math.round(d / 60) + "m ago" : d < 172800 ? Math.round(d / 3600) + "h ago" : Math.round(d / 86400) + "d ago"; };
+function trader(wallet, name) {
+  return /^0x[0-9a-fA-F]{40}$/.test(wallet)
+    ? el("a", {href: "https://polymarket.com/profile/" + wallet, target: "_blank", rel: "noopener noreferrer", text: name})
+    : el("span", {text: name});
+}
+function polyTrades(id, trades, empty) {
+  $(id).replaceChildren(table(["Trader", "Side", "Value", "Price", "Market", "When"],
+    trades.map((t) => [
+      el("span", {}, t.rank ? `#${t.rank} ` : "", trader(t.wallet, t.name)),
+      `${t.side} ${t.outcome}`, usd(t.usd), Number(t.price).toFixed(3),
+      el("span", {text: t.title.length > 60 ? t.title.slice(0, 58) + "…" : t.title, title: t.title}), ago(t.ts)]), empty));
+}
+function renderPolymarket() {
+  const p = state.polymarket;
+  if (!p.enabled) { $("poly-note").textContent = "Turned off (POLYMARKET_ENABLED=false)."; return; }
+  const windows = {day: "last day", week: "last week", month: "last month", all: "all time"};
+  $("poly-note").textContent = `Profit as reported by Polymarket's leaderboard (${windows[p.window]}; ${p.window === "all" ? "realized only" : "includes unrealized gains"}). Past profit does not predict future results. Polymarket is a different exchange and does not affect the Kalshi signals. Its feed can lag up to ${p.cache_s / 60} minutes.` + (p.last_error ? ` Last error: ${p.last_error}` : "");
+  $("poly-whales").replaceChildren(table(["Trader", "Rank", "Profit (USDC)", "Volume (shares)"],
+    p.whales.map((w) => [trader(w.wallet, w.name), String(w.rank), money(w.pnl), has(w.volume_shares) ? Math.round(w.volume_shares).toLocaleString() : DASH]),
+    "Leaderboard not loaded. Nothing is shown rather than guessed."));
+  polyTrades("poly-trades", p.whale_trades, `No top-10 trades of ${usd(p.whale_min_usd)} or more seen yet.`);
+  polyTrades("poly-large", p.large_trades, `No trades of ${usd(p.large_usd)} or more seen yet.`);
+}
+
+// --- every Kalshi perpetual ---
+function renderAllMarkets() {
+  const select = $("class-filter");
+  const classes = ["All", ...[...new Set(state.all_markets.map((m) => m.asset_class))].sort()];
+  if (select.options.length !== classes.length) {
+    const chosen = select.value || "All";
+    select.replaceChildren(...classes.map((c) => el("option", {value: c, text: c})));
+    select.value = classes.includes(chosen) ? chosen : "All";
+  }
+  const rows = state.all_markets.filter((m) => select.value === "All" || m.asset_class === select.value);
+  $("markets-note").textContent = `${rows.length} of ${state.all_markets.length} priced perpetual markets, busiest first. Updated ${state.all_markets_at ? ago(state.all_markets_at) : DASH}. Kalshi event contracts are not included.`;
+  $("all-markets").replaceChildren(table(["Market", "Class", "Price/contract", "24h volume", "24h taker buy", "Open interest", "Status"],
+    rows.map((m) => [el("span", {text: m.ticker, title: m.title}), m.asset_class, px(m.price), usd(m.volume_24h), pct(m.buy_pct_24h), usd(m.open_interest), m.status]),
+    "No market data yet."));
 }
 
 const LINES = [["ema9", "EMA 9"], ["ema21", "EMA 21"], ["ema50", "EMA 50"], ["vwap", "VWAP 24h"]];
@@ -130,7 +240,7 @@ function draw() {
   if (!candles || !candles.bars.length) { g.fillStyle = css("muted"); g.fillText("No candle data yet", 10, 20); return; }
   const n = Math.min(candles.bars.length, Math.max(40, Math.floor((W - 64) / 7)));
   const bars = candles.bars.slice(-n), series = LINES.map(([k]) => candles[k].slice(-n));
-  const plan = state && state.markets[asset] && state.markets[asset].signal && state.markets[asset].signal.plan;
+  const plan = state && state.markets[asset] && state.markets[asset].signal && state.markets[asset].signal.shown_plan;
   const values = bars.flatMap((b) => [b[2], b[3]]).concat(series.flat().filter(has));
   if (plan) values.push(plan.entry, plan.stop, plan.tp1, plan.tp2);
   let lo = Math.min(...values), hi = Math.max(...values);
@@ -193,16 +303,41 @@ function connect() {
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.onmessage = (event) => {
     state = JSON.parse(event.data);
+    connected = true;
     $("banner").hidden = true;
+    announce(state.notifications);
     if (!state.markets[asset]) asset = Object.keys(state.markets)[0];
     renderStatus(); renderCards(); renderSignal(); renderTables(); draw();
   };
   ws.onclose = () => {
+    connected = false;
+    if (state) renderSources();
+    play("warning");
     $("banner").hidden = false;
     $("banner").textContent = "Connection to the bot lost. Numbers below are OLD. Reconnecting…";
     setTimeout(connect, 3000);
   };
 }
+$("sound").onclick = async () => {
+  if (soundOn()) { await audio.close(); audio = null; }
+  else {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    await audio.resume(); play("buy");
+  }
+  soundButton();
+};
+$("bell").onclick = () => {
+  $("center").hidden = !$("center").hidden;
+  $("bell").setAttribute("aria-expanded", String(!$("center").hidden));
+};
+$("mark-read").onclick = () => fetch("/api/notifications/read", {method: "POST"});
+for (const button of document.querySelectorAll("[data-test]"))
+  button.onclick = () => fetch("/api/notifications/test?kind=" + button.dataset.test, {method: "POST"});
+for (const id of ["snd-signals", "snd-whales"]) {
+  $(id).checked = localStorage.getItem(id) !== "off";
+  $(id).onchange = () => localStorage.setItem(id, $(id).checked ? "on" : "off");
+}
+$("class-filter").onchange = () => state && renderAllMarkets();
 const canvas = $("chart");
 canvas.addEventListener("pointermove", (e) => { hover = e.offsetX; draw(); });
 canvas.addEventListener("pointerdown", (e) => { hover = e.offsetX; draw(); });

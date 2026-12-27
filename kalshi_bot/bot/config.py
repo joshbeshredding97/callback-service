@@ -1,6 +1,7 @@
 """Settings, read from environment variables and an optional .env file."""
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -8,6 +9,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
+log = logging.getLogger(__name__)
+MAX_EXPOSURE_PCT = 1.0  # ceiling on one paper trade's value, % of equity
 
 # Candidate tickers only. Each one is verified against GET /margin/markets before use.
 CANDIDATE_MARKETS = {
@@ -32,9 +35,6 @@ class Settings:
     kalshi_rest_url: str = ""
     kalshi_ws_url: str = ""
     kalshi_requests_per_second: float = 8.0
-    # Telegram
-    telegram_bot_token: str = ""
-    telegram_chat_id: str = ""
     # Dashboard
     host: str = "127.0.0.1"
     port: int = 8000
@@ -48,7 +48,7 @@ class Settings:
     risk_per_trade_pct: float = 1.0
     max_daily_loss_pct: float = 3.0
     max_leverage: float = 1.0
-    max_position_pct: float = 25.0  # notional cap per market, % of equity x leverage
+    max_position_pct: float = 1.0  # position value per trade, % of paper equity (hard max 1)
     taker_fee_bps: float = 12.0
     slippage_bps: float = 1.0
     paper_min_signal: str = "LONG"  # "LONG" (LONG and STRONG) or "STRONG"
@@ -68,6 +68,13 @@ class Settings:
     book_band_bps: float = 25.0
     volume_spike_ratio: float = 3.0
     alert_cooldown_s: int = 300
+
+    # Polymarket whale tracking (public data, information only)
+    polymarket_enabled: bool = True
+    polymarket_url: str = "https://data-api.polymarket.com"
+    poly_window: str = "month"  # leaderboard window: day, week, month, all
+    poly_whale_min_usd: float = 1_000.0  # a top-10 trader's trade worth showing
+    poly_large_trade_usd: float = 25_000.0  # anyone's trade worth showing
 
     markets: dict[str, str] = field(default_factory=lambda: dict(CANDIDATE_MARKETS))
 
@@ -92,8 +99,16 @@ class Settings:
             raise ValueError("RISK_PER_TRADE_PCT must be in (0, 10]")
         if self.account_size <= 0 or self.max_leverage <= 0:
             raise ValueError("ACCOUNT_SIZE and MAX_LEVERAGE must be positive")
-        if not 0 < self.max_position_pct <= 100:
-            raise ValueError("MAX_POSITION_PCT must be in (0, 100]")
+        if not 0 < self.max_position_pct:
+            raise ValueError("MAX_POSITION_PCT must be positive")
+        if self.max_position_pct > MAX_EXPOSURE_PCT:
+            log.warning("MAX_POSITION_PCT=%s lowered to the hard limit of %s%%",
+                        self.max_position_pct, MAX_EXPOSURE_PCT)
+            self.max_position_pct = MAX_EXPOSURE_PCT
+        if self.poly_window not in ("day", "week", "month", "all"):
+            raise ValueError("POLY_WINDOW must be day, week, month or all")
+        if self.poly_whale_min_usd <= 0 or self.poly_large_trade_usd <= 0:
+            raise ValueError("Polymarket trade thresholds must be positive")
         if self.taker_fee_bps < 0 or self.slippage_bps < 0:
             raise ValueError("fees and slippage cannot be negative")
         if self.host not in ("127.0.0.1", "localhost", "::1") and len(self.dashboard_token) < 12:
@@ -113,7 +128,10 @@ def load_settings(env_file: Path | None = None) -> Settings:
         if raw is None or raw.strip() == "":
             continue
         kind = type(f.default)
-        values[f.name] = kind(raw.strip())
+        if kind is bool:
+            values[f.name] = raw.strip().lower() in ("1", "true", "yes", "on")
+        else:
+            values[f.name] = kind(raw.strip())
     settings = Settings(**values)
     settings.validate()
     return settings

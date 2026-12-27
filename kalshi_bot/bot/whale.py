@@ -65,7 +65,7 @@ class Event:
     message: str
     key: str
     ts_ms: int
-    phone: bool = True
+    popup: bool = True  # False: listed only, no pop-up or sound
 
 
 @dataclass
@@ -125,10 +125,10 @@ class WhaleEngine:
         now_ms = int(now * 1000)
         events: list[Event] = []
 
-        def event(kind, side, notional, message, key, phone=True):
+        def event(kind, side, notional, message, key, popup=True):
             events.append(Event(kind, state.asset, state.ticker, side, notional,
                                 f"{state.asset} {message}", f"{key}:{state.asset}:{side}",
-                                now_ms, phone))
+                                now_ms, popup))
 
         limit = self.threshold(state, now)
         recent = state.trades_since(now_ms - WINDOW_MS)
@@ -172,7 +172,7 @@ class WhaleEngine:
                          "neutral": "returned to balance"}[mem.imbalance_state]
                 event("imbalance", mem.imbalance_state, None,
                       f"order book {label} ({imbalance:+.0%}, not executed)", "imbalance",
-                      phone=mem.imbalance_state != "neutral")
+                      popup=mem.imbalance_state != "neutral")
 
             mem.depths.append((now, sum(depth)))
             while mem.depths and now - mem.depths[0][0] > 300:
@@ -184,7 +184,7 @@ class WhaleEngine:
                     word = "pulled" if depth_change < 0 else "added"
                     event("liquidity", word, None,
                           f"liquidity {word}: resting depth {depth_change:+.0%} vs 5m average",
-                          "liquidity", phone=False)
+                          "liquidity", popup=False)
             walls = self._walls(state, mem, event)
 
         if buy_pct is not None and total >= 5 * s.whale_min_notional:
@@ -246,7 +246,7 @@ class WhaleEngine:
             if (side, price) not in mem.walls:
                 event("wall", side, notional,
                       f"large resting {side.upper()} order level: ${notional:,.0f} at "
-                      f"{price:.4f} (not executed, may be cancelled)", "wall", phone=False)
+                      f"{price:.4f} (not executed, may be cancelled)", "wall", popup=False)
         mem.walls = walls
         return [{"side": s, "price": p, "notional": n}
                 for (s, p), n in sorted(walls.items(), key=lambda kv: -kv[1])[:6]]

@@ -6,15 +6,15 @@ import logging
 import time
 
 from . import signals
-from .alerts import Alerts
 from .auth import KalshiSigner
 from .config import Settings
 from .db import Database
 from .feed import Feed
+from .notifications import Notifications
 from .paper import PaperBroker
+from .polymarket import PolymarketTracker
 from .rest import KalshiError, KalshiRest
 from .state import iso_to_ms, num
-from .telegram import Telegram
 from .whale import WhaleEngine
 
 log = logging.getLogger(__name__)
@@ -64,11 +64,12 @@ class SignalTracker:
         return previous, entry
 
 
-def format_signal(result: dict, state, exit_warning: bool = False) -> str:
+def format_signal(result: dict, state) -> str:
     plan = result["plan"]
     under = state.underlying
     lines = [
-        f"{result['signal']}: {state.asset} perpetual ({state.ticker})",
+        f"{signals.action(result['signal'])} ({result['signal']}): {state.asset} perpetual "
+        f"({state.ticker})",
         f"Price {result['price']:.4f}/contract (~${under(result['price']):,.4f})",
         f"Entry {plan['entry']:.4f} | Stop {plan['stop']:.4f}",
         f"TP1 {plan['tp1']:.4f} | TP2 {plan['tp2']:.4f}",
@@ -83,7 +84,7 @@ def format_signal(result: dict, state, exit_warning: bool = False) -> str:
 
 class Engine:
     def __init__(self, settings: Settings, rest: KalshiRest | None = None,
-                 db: Database | None = None, telegram: Telegram | None = None):
+                 db: Database | None = None):
         self.settings = settings
         self.signer = None
         if settings.has_kalshi_credentials:
@@ -92,8 +93,8 @@ class Engine:
         self.rest = rest or KalshiRest(settings.rest_url, self.signer,
                                        settings.kalshi_requests_per_second)
         self.db = db or Database(settings.db_path)
-        self.telegram = telegram or Telegram(settings.telegram_bot_token, settings.telegram_chat_id)
-        self.alerts = Alerts(self.db, self.telegram, settings.alert_cooldown_s)
+        self.notify = Notifications(self.db, settings.alert_cooldown_s)
+        self.polymarket = PolymarketTracker(settings, self.db, self.notify)
         self.feed = Feed(settings, self.rest, self.db, self.signer)
         self.whale = WhaleEngine(settings)
         self.paper = PaperBroker(settings, self.db)
@@ -101,6 +102,7 @@ class Engine:
         self.results: dict[str, dict] = {}
         self.flows: dict[str, dict] = {}
         self.trackers: dict[str, SignalTracker] = {}
+        self._plans: dict[str, tuple] = {}  # asset -> (confirmed signal, plan, confidence)
         self.started_ms = 0
         self.errors = 0
         self.tasks: list[asyncio.Task] = []
@@ -151,8 +153,9 @@ class Engine:
         spawn(self._every(30, self.record))
         spawn(self._every(60, self.sync_funding))
         spawn(self._every(3600, self.load_fees))
-        if self.telegram.enabled:
-            spawn(self.telegram.run())
+        if self.settings.polymarket_enabled:
+            for coro in self.polymarket.tasks():
+                spawn(coro)
 
     async def _every(self, interval: float, work) -> None:
         while True:
@@ -174,7 +177,7 @@ class Engine:
         self.tasks.clear()
         await self.feed.stop()
         await self.rest.close()
-        await self.telegram.close()
+        await self.polymarket.close()
         self.db.close()
 
     # --- whale handling ---
@@ -189,8 +192,8 @@ class Engine:
 
     def _publish_event(self, event) -> None:
         cooldown = 120 if event.kind in ("large_trade", "contradiction") else None
-        if self.alerts.publish(event.key, event.kind, event.message, phone=event.phone,
-                               cooldown_s=cooldown):
+        if self.notify.publish(event.key, event.kind, event.message, popup=event.popup,
+                               sound="whale", cooldown_s=cooldown):
             self.db.insert("whale_events", {
                 "ts_ms": event.ts_ms, "ticker": event.ticker, "asset": event.asset,
                 "kind": event.kind, "side": event.side, "notional": event.notional,
@@ -229,6 +232,14 @@ class Engine:
         previous, is_entry = tracker.update(result["signal"], result["data_ok"], now)
         confirmed = tracker.current
         result["confirmed_signal"] = confirmed if result["data_ok"] else signals.WAIT
+        # Entry and confidence shown always belong to the signal shown next to them.
+        shown = result["confirmed_signal"]
+        if result["plan"] and result["signal"] == shown:
+            self._plans[state.asset] = (shown, result["plan"], result["confidence"])
+        kept = self._plans.get(state.asset)
+        match = kept is not None and kept[0] == shown
+        result["shown_plan"] = kept[1] if match else None
+        result["shown_confidence"] = kept[2] if match else None
         if previous is not None:
             self._on_transition(state, result, previous, confirmed, is_entry, now)
         if result["data_ok"]:
@@ -252,15 +263,17 @@ class Engine:
             why = ("opposite signal" if direction else
                    "conditions no longer support it" if result["data_ok"] else
                    "market data became unreliable")
-            self.alerts.publish(f"exit:{state.asset}:{before}", "exit_warning",
-                                f"EXIT WARNING {state.asset}: earlier {previous} - {why}.",
-                                urgent=True, now=now)
+            self.notify.publish(
+                f"exit:{state.asset}:{before}", "exit_warning",
+                f"EXIT WARNING {state.asset}: earlier {signals.action(previous)} - {why}.",
+                sound="warning", now=now)
         if is_entry and plan:
             strong = confirmed.startswith("STRONG")
-            self.alerts.publish(f"signal:{state.asset}:{confirmed}",
+            self.notify.publish(f"signal:{state.asset}:{confirmed}",
                                 "strong_signal" if strong else "entry",
                                 format_signal({**result, "signal": confirmed}, state),
-                                cooldown_s=self.settings.signal_cooldown_s, urgent=strong, now=now)
+                                sound="buy" if direction > 0 else "sell",
+                                cooldown_s=self.settings.signal_cooldown_s, now=now)
             trade, reason = self.paper.open(signal_id, {**result, "signal": confirmed}, state, now)
             if trade is None:
                 log.info("paper trade not opened for %s: %s", state.asset, reason)
@@ -269,10 +282,10 @@ class Engine:
         trade, reason = event["trade"], event["reason"]
         label = reason.replace("_", " ").upper()
         tail = f" Net P&L ${trade['net_pnl']:+,.2f}." if event["closed"] else " Stop moved to entry."
-        self.alerts.publish(f"paper:{trade['id']}:{reason}",
+        self.notify.publish(f"paper:{trade['id']}:{reason}",
                             "stop_loss" if reason == "stop_loss" else "exit_warning",
-                            f"PAPER {label} {state.asset} {trade['direction']} at "
-                            f"{event['price']:.4f}.{tail}", urgent=True)
+                            f"PAPER (simulated) {label} {state.asset} {trade['direction']} at "
+                            f"{event['price']:.4f}.{tail}", source="paper", sound="warning")
 
     def _stop_warning(self, state) -> None:
         for trade in self.paper.open_trades():
@@ -281,11 +294,11 @@ class Engine:
             mark = self.paper.marks.get(state.ticker)
             risk = abs(trade["entry"] - trade["initial_stop"])
             if mark is not None and risk and abs(mark - trade["stop"]) <= 0.25 * risk:
-                self.alerts.publish(
+                self.notify.publish(
                     f"near-stop:{trade['id']}", "stop_loss",
-                    f"STOP-LOSS WARNING {state.asset} {trade['direction']}: price {mark:.4f} "
-                    f"is close to the stop {trade['stop']:.4f}.",
-                    cooldown_s=86400, urgent=True)
+                    f"STOP-LOSS WARNING {state.asset} {trade['direction']} (paper): price "
+                    f"{mark:.4f} is close to the stop {trade['stop']:.4f}.",
+                    source="paper", sound="warning", cooldown_s=86400)
 
     def _volatility(self, state, now: float) -> None:
         bars = state.closed_candles(1, now)
@@ -295,9 +308,9 @@ class Engine:
         move = mid / bars[-2].close - 1  # over the last one to two minutes
         typical = sum((b.high - b.low) / b.close for b in bars[-61:-1]) / 60
         if abs(move) >= max(0.005, 4 * typical):
-            self.alerts.publish(f"volatility:{state.asset}", "volatility",
+            self.notify.publish(f"volatility:{state.asset}", "volatility",
                                 f"MAJOR VOLATILITY {state.asset}: {move:+.2%} in under 2 minutes.",
-                                urgent=True, now=now)
+                                sound="warning", now=now)
 
     def _degraded(self, state, result, now: float) -> None:
         if result["data_ok"]:
@@ -307,14 +320,14 @@ class Engine:
                 for event in self.paper.catch_up(state, now):
                     self._paper_alert(state, event)
             if since is not None and now - since >= 120:
-                self.alerts.publish(f"data-ok:{state.asset}", "health",
-                                    f"{state.asset} data recovered.", phone=False, now=now)
+                self.notify.publish(f"data-ok:{state.asset}", "health",
+                                    f"{state.asset} data recovered.", popup=False, now=now)
             return
         since = self._degraded_since.setdefault(state.asset, now)
         if now - since >= 120:
-            self.alerts.publish(f"data:{state.asset}", "health",
+            self.notify.publish(f"data:{state.asset}", "health",
                                 f"{state.asset}: {result['explanation'][0]} (over 2 minutes)",
-                                cooldown_s=3600, now=now)
+                                sound="warning", cooldown_s=3600, now=now)
 
     # --- periodic ---
     def record(self) -> None:
@@ -365,11 +378,9 @@ class Engine:
                 "open_interest": state.open_interest_notional,
                 "flow": flow, "signal": self.results.get(asset),
             }
-        return {
+        out = {
             "ts": now, "mode": self.feed.mode, "env": self.settings.kalshi_env,
             "exchange_trading": self.feed.exchange_active,
-            "telegram": {"enabled": self.telegram.enabled, "sent": self.telegram.sent,
-                         "failed": self.telegram.failed, "last_error": self.telegram.last_error},
             "fee": {"source": self.fee_source,
                     "bps": {s.ticker: self.paper.fee_for(s.ticker)
                             for s in self.feed.states.values()}},
@@ -381,7 +392,9 @@ class Engine:
             "whale_feed": self.db.query(
                 "SELECT ts_ms, asset, kind, side, notional, message FROM whale_events "
                 "ORDER BY id DESC LIMIT 60"),
-            "alerts": self.alerts.recent(30),
+            "notifications": self.notify.recent(40), "unread": self.notify.unread(),
+            "polymarket": self.polymarket.snapshot(now),
+            "all_markets": self.feed.all_markets, "all_markets_at": self.feed.all_markets_at,
             "signal_history": self.db.query(
                 "SELECT ts_ms, asset, signal, price, entry, stop, tp1, tp2, confidence, whale_score "
                 "FROM signals ORDER BY id DESC LIMIT 50"),
@@ -391,11 +404,19 @@ class Engine:
                           "contracts, stop, tp1, tp2, gross_pnl, fees, funding, net_pnl, "
                           "exit_reason FROM paper_trades ORDER BY id DESC LIMIT 50")},
         }
+        return out
 
     def health(self) -> dict:
         out = self.feed.health()
         out["engine_errors"] = self.errors
         out["dead_tasks"] = sum(t.done() for t in self.tasks + self.feed.tasks)
+        poly = self.polymarket
+        now = time.time()
+        out["polymarket"] = {
+            "enabled": self.settings.polymarket_enabled, "tracked_wallets": len(poly.whales),
+            "leaderboard_age_s": round(now - poly.leaderboard_at) if poly.leaderboard_at else None,
+            "trades_age_s": round(now - poly.trades_at) if poly.trades_at else None,
+            "rejected_records": poly.rejected, "last_error": poly.last_error}
         fresh = all(r.get("data_ok") for r in self.results.values()) and bool(self.results)
         out["status"] = "ok" if fresh and not out["dead_tasks"] else "degraded"
         return out

@@ -1,8 +1,9 @@
 # Kalshi Perps Whale Desk
 
 Watches Kalshi's **BTC, ETH, SOL and XRP perpetual futures**, flags unusual large
-activity, produces LONG / SHORT / WAIT signals with a trade plan, paper-trades them, and
-can send Telegram alerts. **It cannot place orders.** You trade manually.
+activity, produces BUY / SELL / WAIT signals with a trade plan, paper-trades them, and
+alerts you on its dashboard with pop-ups and sound. It also tracks Polymarket's ten most
+profitable traders for information. **It cannot place orders.** You trade manually.
 
 ## Install and run
 
@@ -19,9 +20,8 @@ markets against Kalshi and starts the dashboard at <http://127.0.0.1:8000/>.
 
 | Command | What it does |
 |---|---|
-| `python run.py verify` | Lists the perps markets Kalshi actually has and tests your key |
+| `python run.py verify` | PASS/FAIL check of every data connection and the alert pipeline |
 | `python run.py serve` | Runs the bot and dashboard |
-| `python run.py test-telegram` | Sends one test message |
 | `pip install -r requirements-dev.txt && pytest` | Runs the tests |
 
 ## Markets
@@ -48,17 +48,28 @@ With a key it uses the real-time WebSocket and reads your actual fee rate.
 Kalshi has been rolling out the perps WebSocket host member by member. If it does not
 connect for your account, the bot keeps working on REST and says so in the header.
 
-## Telegram
+## Alerts
 
-1. Message **@BotFather**, send `/newbot`, copy the token.
-2. Send your new bot any message.
-3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy the chat `id`.
-4. Put both in `.env`, then run `python run.py test-telegram`.
+All alerts are on the dashboard: pop-ups, an unread counter and a notification list.
 
-Phone alerts: entry signals, strong signals, large trades, buying/selling pressure,
-volume spikes, book imbalance, trades against the trend, major volatility, exit and
-stop-loss warnings. Repeats are suppressed (also across restarts) and non-urgent alerts
-are capped at 60 per hour.
+* Press **Enable sound** once each time you open the page (browsers require a tap).
+* Separate tones for BUY, SELL, warnings and whale activity; each group can be muted.
+* The **Test** buttons in the notification panel make alerts labelled TEST.
+* **Alerts only reach you while the page is open.** There are no push notifications.
+  On an iPhone keep it in the foreground, turn the silent switch off, and set auto-lock
+  long enough.
+
+Every item is labelled: **LIVE** (exchange data; turns STALE if it stops arriving),
+**SIMULATED** (paper trading) or **TEST**.
+
+## Polymarket traders
+
+The "10 most profitable" are the top ten of Polymarket's own profit leaderboard
+(`POLY_WINDOW`: day, week, month or all). Day, week and month include unrealized gains;
+all-time is realized only. Their BUY/SELL trades of $1,000+ and anyone's trades of
+$25,000+ are shown. Data is public and read-only and can lag about 5 minutes.
+Polymarket is a different exchange: **it does not influence the Kalshi signals**, and
+copying a trader is not something this bot has tested or recommends.
 
 ## iPhone
 
@@ -99,10 +110,11 @@ after costs are rejected.
 
 * Fills walk the real order book, plus slippage; taker fees on every fill; Kalshi's
   published funding rates (positive rate: longs pay shorts).
-* Risk per trade 1%, but **no leverage by default** and each market capped at 25% of the
-  account, so the real risk per trade is usually nearer 0.3%.
+* **One paper trade is never worth more than 1% of paper equity** ($100 on $10,000).
+  With a stop about 1% away, the loss at the stop is roughly 0.01% of equity, so paper
+  profits and losses in dollars are small. Judge percentages per trade.
 * Total open risk cannot exceed what is left of the 3% daily loss limit. BTC, ETH, SOL and
-  XRP often move together, so four same-direction positions behave like one large bet.
+  XRP often move together, so four same-direction positions behave like one bet.
 * One position per market; closed on stop, target, reversal or after 12 hours.
 
 **Fees matter.** Without a key the bot assumes 12 bps per side (an unofficial entry-tier

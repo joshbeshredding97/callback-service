@@ -40,6 +40,10 @@ def create_app(settings: Settings, engine: Engine | None = None, start: bool = T
         return bool(value) and hmac.compare_digest(value.encode(),
                                                    settings.dashboard_token.encode())
 
+    def same_origin(headers) -> bool:
+        origin = headers.get("origin")
+        return not origin or origin.split("://")[-1] == headers.get("host")
+
     @app.middleware("http")
     async def guard(request: Request, call_next):
         token = request.query_params.get("token")
@@ -50,6 +54,8 @@ def create_app(settings: Settings, engine: Engine | None = None, start: bool = T
             return response
         if not authorised(request.cookies.get(COOKIE)):
             return JSONResponse({"error": "open the dashboard with ?token=YOUR_DASHBOARD_TOKEN"}, 401)
+        if request.method not in ("GET", "HEAD") and not same_origin(request.headers):
+            return JSONResponse({"error": "cross-site request refused"}, 403)
         response = await call_next(request)
         response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
         response.headers["Cache-Control"] = "no-store"
@@ -66,6 +72,21 @@ def create_app(settings: Settings, engine: Engine | None = None, start: bool = T
     @app.get("/api/health")
     async def health():
         return engine.health()
+
+    @app.post("/api/notifications/read")
+    async def mark_read():
+        engine.notify.mark_all_read()
+        return {"ok": True}
+
+    @app.post("/api/notifications/test")
+    async def test_alert(kind: str = "buy"):
+        """Exercises the pop-up and sound path. Clearly labelled; not market activity."""
+        if kind not in ("buy", "sell", "warning", "whale"):
+            raise HTTPException(422, "kind must be buy, sell, warning or whale")
+        engine.notify.publish(f"test:{kind}", "test",
+                              f"TEST {kind.upper()} alert (simulated, not market activity)",
+                              source="test", sound=kind, cooldown_s=0)
+        return {"ok": True}
 
     @app.get("/api/candles/{asset}")
     async def candles(asset: str, tf: int = 1, limit: int = 120):
@@ -90,8 +111,7 @@ def create_app(settings: Settings, engine: Engine | None = None, start: bool = T
 
     @app.websocket("/ws")
     async def stream(socket: WebSocket):
-        origin = socket.headers.get("origin")
-        if origin and origin.split("://")[-1] != socket.headers.get("host"):
+        if not same_origin(socket.headers):
             await socket.close(code=1008)
             return
         if not authorised(socket.cookies.get(COOKIE)):

@@ -27,6 +27,15 @@ def sign(value: float) -> int:
     return (value > 0) - (value < 0)
 
 
+ACTIONS = {STRONG_LONG: "STRONG BUY", LONG: "BUY", WAIT: "WAIT", SHORT: "SELL",
+           STRONG_SHORT: "STRONG SELL"}
+
+
+def action(signal: str) -> str:
+    """BUY opens a long position, SELL opens a short one."""
+    return ACTIONS[signal]
+
+
 def direction_of(signal: str) -> int:
     return 1 if signal.endswith("LONG") else -1 if signal.endswith("SHORT") else 0
 

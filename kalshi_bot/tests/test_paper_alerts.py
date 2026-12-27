@@ -4,14 +4,14 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from bot.alerts import Alerts
 from bot.config import Settings
 from bot.db import Database
 from bot.engine import Engine, SignalTracker
+from bot.notifications import Notifications
 from bot.paper import PaperBroker
+from bot.polymarket import PolymarketTracker, parse_trades
 from bot.server import create_app
 from bot.state import Candle
-from bot.telegram import Telegram
 
 from conftest import NOW, make_state, set_book
 
@@ -109,33 +109,81 @@ def test_drawdown_and_state_survive_restart(tmp_path):
     assert again.max_drawdown == pytest.approx(0.1) and len(again.open_trades()) == 1
 
 
-def test_duplicate_alerts_are_suppressed_across_restarts(db):
-    telegram = Telegram("token", "1")
-    assert Alerts(db, telegram).publish("k", "x", "hello", now=NOW)
-    assert not Alerts(db, telegram).publish("k", "x", "hello", now=NOW + 60)
-    assert Alerts(db, telegram).publish("k", "x", "hello", now=NOW + 301)
-    assert telegram.queue.qsize() == 2
+def test_duplicate_notifications_are_suppressed_across_restarts(db):
+    assert Notifications(db).publish("k", "x", "hello", now=NOW, sound="buy")
+    assert not Notifications(db).publish("k", "x", "hello", now=NOW + 60)
+    assert Notifications(db).publish("k", "x", "hello", now=NOW + 301)
+    assert Notifications(db).unread() == 2
+    Notifications(db).mark_all_read()
+    assert Notifications(db).unread() == 0
+    with pytest.raises(ValueError):
+        Notifications(db).publish("k2", "x", "y", source="made-up")
 
 
-def test_telegram_retries_and_never_leaks_token(monkeypatch):
-    calls = []
+WALLET = "0x" + "a" * 40
 
-    async def no_sleep(_):
-        pass
+
+def poly_row(tx, usd=5000.0, ts=NOW, side="BUY", wallet=WALLET, **extra):
+    return {"proxy_wallet": wallet, "transaction_hash": tx, "token_id": "1", "side": side,
+            "size": usd / 0.5, "price": 0.5, "timestamp": ts, "outcome": "No",
+            "title": "Synthetic test market", "name": "", **extra}
+
+
+def test_polymarket_fills_merge_and_bad_rows_are_rejected():
+    trades, rejected = parse_trades([poly_row("t1", 100), poly_row("t1", 200),
+                                     poly_row("t2", side="HOLD"), poly_row("t3", price=7)])
+    assert [round(t.usd) for t in trades] == [300] and rejected == 2
+
+
+def test_polymarket_tracker_alerts_only_on_new_top_trader_trades(db):
+    feed = {"trades": [poly_row("old", ts=NOW - 10)], "fail": False}
 
     def handler(request):
-        calls.append(request.url.path)
-        if len(calls) == 1:
-            return httpx.Response(429, json={"ok": False, "parameters": {"retry_after": 1}})
-        if len(calls) == 2:
-            return httpx.Response(200, json={"ok": True})
-        raise httpx.ConnectError("failed for https://api.telegram.org/botSECRET/sendMessage")
+        assert request.method == "GET"
+        if feed["fail"]:
+            return httpx.Response(503)
+        if request.url.path == "/v2/leaderboard":
+            return httpx.Response(200, json={"data": [
+                {"rank": i + 1, "user_id": "0x" + f"{i:040x}" if i else WALLET,
+                 "user_name": "", "pnl": 1000 - i, "volume": 5} for i in range(12)]})
+        return httpx.Response(200, json={"data": feed["trades"]})
 
-    monkeypatch.setattr("bot.telegram.asyncio.sleep", no_sleep)
-    telegram = Telegram("SECRET", "1", transport=httpx.MockTransport(handler))
-    assert asyncio.run(telegram.send("hi")) and calls[0] == "/botSECRET/sendMessage"
-    assert not asyncio.run(telegram.send("hi"))
-    assert "SECRET" not in telegram.last_error
+    tracker = PolymarketTracker(Settings(), db, Notifications(db),
+                                transport=httpx.MockTransport(handler))
+
+    async def scenario():
+        await tracker.refresh_leaderboard()
+        assert len(tracker.whales) == 10
+        await tracker.pull_wallet(tracker.whales[0], NOW)
+        assert not tracker.notify.recent()  # history on first look is not news
+        feed["trades"] = [poly_row("new", side="SELL"), poly_row("tiny", usd=10),
+                          poly_row("ancient", ts=NOW - 86400), *feed["trades"]]
+        await tracker.pull_wallet(tracker.whales[0], NOW)
+        await tracker.pull_wallet(tracker.whales[0], NOW)
+        feed["fail"] = True
+        with pytest.raises(httpx.HTTPStatusError):
+            await tracker.refresh_leaderboard()
+        await tracker.close()
+
+    asyncio.run(scenario())
+    [note] = tracker.notify.recent()
+    assert "SELL No $5,000" in note["message"] and note["source"] == "polymarket"
+    assert len(tracker.whales) == 10 and "503" in tracker.last_error  # kept, not invented
+    view = tracker.snapshot(NOW)
+    assert {t["side"] for t in view["whale_trades"]} == {"BUY", "SELL"}
+    assert all(t["usd"] >= 1000 for t in view["whale_trades"])
+
+
+def test_one_trade_never_exceeds_one_percent_of_equity(db, tmp_path):
+    paper = broker(db, max_leverage=10, risk_per_trade_pct=10, max_daily_loss_pct=50)
+    state = make_state()
+    set_book(state, 5.0, NOW, size=20.0)  # thin book: the fill walks up several levels
+    trade, reason = paper.open(1, LONG, state, NOW)
+    assert trade, reason
+    assert trade["entry"] * trade["contracts"] <= paper.start_equity * 0.01
+    greedy = Settings(max_position_pct=25)
+    greedy.validate()
+    assert greedy.max_position_pct == 1.0
 
 
 def test_signals_need_confirmation_and_tolerate_one_bad_poll():
@@ -149,13 +197,11 @@ def test_signals_need_confirmation_and_tolerate_one_bad_poll():
     assert [tracker.update("LONG", True, t)[1] for t in (20, 21, 22)] == [False] * 3  # cooldown
 
 
-def test_engine_records_signal_alert_and_paper_trade(tmp_path):
+def test_engine_records_signal_notification_and_paper_trade(tmp_path):
     from test_data_whale_signals import rising_state
     from bot.state import parse_trade
 
-    settings = Settings(db_path=":memory:", signal_confirmations=2)
-    telegram = Telegram("token", "1")
-    engine = Engine(settings, telegram=telegram)
+    engine = Engine(Settings(db_path=":memory:", signal_confirmations=2))
     state = rising_state()
     state.trades.extend(parse_trade({"trade_id": f"b{i}", "price": "6", "count": "1000",
                                      "taker_side": "bid", "ts_ms": (NOW - 100 + i) * 1000})
@@ -167,10 +213,14 @@ def test_engine_records_signal_alert_and_paper_trade(tmp_path):
     snapshot = engine.snapshot()
     assert snapshot["signal_history"][0]["signal"].endswith("LONG")
     assert snapshot["paper"]["trades"][0]["direction"] == "LONG"
-    queued = [telegram.queue.get_nowait() for _ in range(telegram.queue.qsize())]
-    text = next(m for m in queued if "Entry" in m)
-    for required in ("KXBTCPERP", "Stop", "TP1", "TP2", "R:R", "Whale score", "Buy", "Confidence"):
-        assert required in text
+    shown = engine.evaluate(state, NOW + 3)
+    assert shown["shown_plan"] and shown["shown_confidence"] is not None
+    state.book.updated = NOW - 60  # stale data: no entry price may be shown
+    assert engine.evaluate(state, NOW + 4)["shown_plan"] is None
+    note = next(n for n in snapshot["notifications"] if "Entry" in n["message"])
+    assert note["sound"] == "buy" and "BUY" in note["message"]
+    for required in ("KXBTCPERP", "Stop", "TP1", "TP2", "R:R", "Whale score", "Confidence"):
+        assert required in note["message"]
 
 
 def test_dashboard_token(db):
@@ -188,3 +238,15 @@ def test_dashboard_token(db):
 def test_public_host_without_token_is_refused():
     with pytest.raises(ValueError):
         Settings(host="0.0.0.0").validate()
+
+
+def test_test_alert_is_labelled_and_cross_site_posts_are_refused():
+    app = create_app(Settings(db_path=":memory:"), start=False)
+    client = TestClient(app)
+    assert client.post("/api/notifications/test?kind=sell",
+                       headers={"origin": "https://evil.example"}).status_code == 403
+    assert client.post("/api/notifications/test?kind=sell").json() == {"ok": True}
+    [note] = client.get("/api/state").json()["notifications"]
+    assert note["source"] == "test" and note["message"].startswith("TEST SELL")
+    assert client.post("/api/notifications/read").json() == {"ok": True}
+    assert client.get("/api/state").json()["unread"] == 0

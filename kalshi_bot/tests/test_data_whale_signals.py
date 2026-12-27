@@ -67,7 +67,7 @@ def test_resting_walls_are_never_called_trades(settings):
     state.book.asks[5.0004] = 100_000.0
     flow, events = engine.analyze(state, NOW)
     wall = next(e for e in events if e.kind == "wall")
-    assert "not executed" in wall.message and not wall.phone
+    assert "not executed" in wall.message and not wall.popup
     assert flow["buy_pct"] is None and flow["whale_score"] is None  # nothing traded
 
 
