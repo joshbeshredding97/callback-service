@@ -7,6 +7,7 @@ import time
 import httpx
 
 from .indicators import Candle
+from .kalshi import num, parse_ts
 
 log = logging.getLogger("feeds")
 
@@ -27,12 +28,37 @@ class BtcFeed:
         self.s = settings
         self.http = httpx.AsyncClient(timeout=8.0, headers={"User-Agent": "whale-sniper/1.0"})
         self.candles: dict[int, Candle] = {}
-        self.prices: dict[str, tuple[float, float]] = {}  # source -> (price, local time)
+        self.prices: dict[str, tuple[float, float, float]] = {}  # source -> (price, local time, exchange time)
+        self.jump_until = 0.0
+        self.candles_at = 0.0
         self.ws_up = {"coinbase": False, "binance": False}
 
     def price(self, source: str = "coinbase", max_age: float = 5.0) -> float | None:
         p = self.prices.get(source)
-        return p[0] if p and time.time() - p[1] <= max_age else None
+        now = time.time()
+        # both our receipt time and the exchange's own timestamp must be recent
+        return p[0] if p and now - p[1] <= max_age and now - p[2] <= max_age + 2 else None
+
+    def problems(self, max_divergence: float) -> list[str]:
+        """Why the price feeds cannot be trusted right now; empty means healthy."""
+        now = time.time()
+        out = []
+        if self.price() is None:
+            out.append("Coinbase price is stale")
+        else:
+            skew = self.prices["coinbase"][2] - self.prices["coinbase"][1]
+            if abs(skew) > 3:
+                out.append("clock differs from Coinbase by over 3s")
+        if now - self.candles_at > 90 or not self.candles or now - max(self.candles) > 180:
+            out.append("BTC candles are stale")
+        gap = self.divergence()
+        if gap is None:
+            out.append("Binance cross-check unavailable")
+        elif gap > max_divergence:
+            out.append("BTC feeds disagree")
+        if now < self.jump_until:
+            out.append("price jumped over 1% between ticks")
+        return out
 
     def divergence(self) -> float | None:
         a, b = self.price("coinbase"), self.price("binance", max_age=30)
@@ -46,8 +72,15 @@ class BtcFeed:
         c = self.candles.get(int(ts) - 60)
         return c.typical if c else None
 
-    def add_tick(self, source: str, price: float) -> None:
-        self.prices[source] = (price, time.time())
+    def add_tick(self, source: str, price: float, exchange_ts: float = 0.0) -> None:
+        now = time.time()
+        stamp = exchange_ts or now
+        last = self.prices.get(source)
+        if last and stamp < last[2]:
+            return  # out-of-order or cached response
+        if source == "coinbase" and last and now - last[1] < 5 and abs(price / last[0] - 1) > 0.01:
+            self.jump_until = now + 10
+        self.prices[source] = (price, now, stamp)
         if source != "coinbase":
             return
         minute = int(time.time() // 60 * 60)
@@ -68,10 +101,10 @@ class BtcFeed:
                         await ws.send(json.dumps(subscribe))
                     while True:
                         # silence for 30s means a dead connection
-                        price = extract(json.loads(await asyncio.wait_for(ws.recv(), 30 if source == "coinbase" else 300)))
-                        if price:
+                        tick = extract(json.loads(await asyncio.wait_for(ws.recv(), 30 if source == "coinbase" else 300)))
+                        if tick:
                             self.ws_up[source], backoff = True, 1
-                            self.add_tick(source, price)
+                            self.add_tick(source, *tick)
             except asyncio.CancelledError:
                 raise
             except Exception as e:
@@ -91,7 +124,8 @@ class BtcFeed:
                     try:
                         r = await self.http.get(url, params=params)
                         r.raise_for_status()
-                        self.add_tick(source, float(r.json()["price"]))
+                        data = r.json()
+                        self.add_tick(source, float(data["price"]), parse_ts(data.get("time")))
                     except Exception as e:
                         log.warning("%s REST price: %s", source, e)
             await asyncio.sleep(1.5)
@@ -101,6 +135,7 @@ class BtcFeed:
             try:
                 for c in await coinbase_candles(self.http, self.s.coinbase_rest):
                     self.candles[c.ts] = c
+                self.candles_at = time.time()
                 for k in sorted(self.candles)[:-400]:
                     del self.candles[k]
             except Exception as e:
@@ -111,9 +146,59 @@ class BtcFeed:
         sub = {"type": "subscribe", "product_ids": ["BTC-USD"], "channels": ["matches", "heartbeat"]}
         return [
             self._ws("coinbase", self.s.coinbase_ws, sub,
-                     lambda m: float(m["price"]) if m.get("type") == "match" else None),
+                     lambda m: (float(m["price"]), parse_ts(m.get("time"))) if m.get("type") == "match" else None),
             self._ws("binance", f"{self.s.binance_ws}/ws/btcusdt@trade", None,
-                     lambda m: float(m["p"]) if "p" in m else None),
+                     lambda m: (float(m["p"]), parse_ts(m.get("T"))) if "p" in m else None),
             self._rest_fallback(),
             self._candle_refresh(),
         ]
+
+
+class BrtiFeed:
+    """CF Benchmarks BRTI, the index Kalshi settles on, over Kalshi's authenticated WebSocket
+    (channel cfbenchmarks_value). Needs API credentials."""
+
+    def __init__(self, url: str, signer):
+        self.url, self.signer = url, signer
+        self.value = None
+        self.received = self.stamp = 0.0
+        self.final_average = None  # running settlement average, only during a quarter hour's last minute
+
+    def price(self, max_age: float = 3.0) -> float | None:
+        now = time.time()
+        fresh = self.value and now - self.received <= max_age and now - self.stamp <= max_age + 2
+        return self.value if fresh else None
+
+    def handle(self, message: dict) -> None:
+        if message.get("type") == "error":
+            raise ConnectionError(f"BRTI feed error: {message.get('msg')}")
+        msg = message.get("msg") or {}
+        if message.get("type") != "cfbenchmarks_value" or msg.get("index_id") != "BRTI":
+            return
+        frame = json.loads(msg["data"])
+        value = num(frame.get("value"))
+        if value <= 0:
+            return
+        self.value, self.stamp, self.received = value, parse_ts(frame.get("time")), time.time()
+        final = msg.get("last_60s_windowed_average_15min")
+        self.final_average = num(final.get("value")) if final else None
+
+    async def run(self) -> None:
+        import websockets
+
+        backoff = 1
+        while True:
+            try:
+                async with websockets.connect(self.url, additional_headers=self.signer.headers("GET", self.url),
+                                              open_timeout=10) as ws:
+                    await ws.send(json.dumps({"id": 1, "cmd": "subscribe", "params": {
+                        "channels": ["cfbenchmarks_value"], "index_ids": ["BRTI"]}}))
+                    while True:
+                        self.handle(json.loads(await asyncio.wait_for(ws.recv(), 15)))
+                        backoff = 1
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.warning("BRTI feed: %s; reconnecting in %ss", e, backoff)
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 60)

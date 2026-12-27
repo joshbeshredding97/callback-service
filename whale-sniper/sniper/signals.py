@@ -58,6 +58,11 @@ def features(ta: dict, target: float, seconds_left: float, whale: dict | None = 
     }
 
 
+def features_from_probability(p_up: float) -> dict:
+    """A feature set that probability_up() maps back to p_up (used to replay recorded signals)."""
+    return dict.fromkeys(WEIGHTS, 0.0) | {"base": logit(p_up)}
+
+
 def load_model(path: Path = MODEL_PATH) -> dict | None:
     try:
         return json.loads(path.read_text())

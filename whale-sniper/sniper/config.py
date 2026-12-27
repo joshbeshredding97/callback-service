@@ -60,6 +60,12 @@ class Settings:
     binance_rest: str = "https://api.binance.us"
     binance_ws: str = "wss://stream.binance.us:9443"
     max_feed_divergence: float = 0.003
+    # early exits for open positions; 0 turns a rule off
+    exit_stop_loss_pct: float = 0.0     # e.g. 0.5 sells if the bid falls to half the entry price
+    exit_take_profit: float = 0.0       # e.g. 0.90 sells when the bid reaches 90c
+    exit_before_close: int = 0          # sell this many seconds before close
+    exit_flip_below: float = 0.0        # e.g. 0.4 sells if the model's chance for our side drops below it
+    require_brti_for_live: bool = True
     db_path: str = "data/sniper.db"
 
     @classmethod

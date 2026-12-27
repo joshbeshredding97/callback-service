@@ -1,6 +1,7 @@
 """Order submission, fill verification, reconciliation and settlement."""
 import asyncio
 import logging
+import math
 import time
 import uuid
 
@@ -12,13 +13,19 @@ from .signals import Signal, taker_fee
 log = logging.getLogger("execution")
 
 
+def tick_down(price: float) -> float:
+    """Round down to a valid tick: 1c between 10c and 90c, 0.1c outside (tapered_deci_cent markets)."""
+    step = 100 if 0.10 <= price <= 0.90 else 1000
+    return max(math.floor(price * step + 1e-9) / step, 0.001)
+
+
 class Executor:
     def __init__(self, settings, db, risk, client):
         self.s, self.db, self.risk, self.client = settings, db, risk, client
         self.lock = asyncio.Lock()
 
     async def execute(self, mode: str, signal: Signal, close_ts: float, fee_multiplier: float = 1.0,
-                      exchange_index: int | None = None) -> dict:
+                      exchange_index: int | None = None, guard=None) -> dict:
         async with self.lock:
             if not signal.tradable or signal.ask is None or signal.contracts < 1:
                 return {"ok": False, "reason": "signal not tradable"}
@@ -34,13 +41,15 @@ class Executor:
                 reasons += await self._live_checks(signal.ticker, cost, exchange_index)
             # last, with no await before the insert: an emergency stop pressed meanwhile still applies
             reasons += self.risk.check(mode, cost)
+            reasons += guard() if guard else []  # price feeds and book must still be fresh right now
             if reasons:
                 return {"ok": False, "reason": "; ".join(reasons)}
             coid = str(uuid.uuid4())
             trade_id = self.db.insert_trade(
                 mode=mode, ticker=signal.ticker, side=signal.side, client_order_id=coid, status="pending",
                 requested=count, limit_price=limit, signal_price=signal.ask,
-                confidence=signal.confidence, edge=signal.edge, close_ts=close_ts)
+                confidence=signal.confidence, edge=signal.edge, close_ts=close_ts,
+                entry_seconds_left=close_ts - time.time())
             if trade_id is None:
                 return {"ok": False, "reason": "already entered this market"}
             if mode == "live":
@@ -65,6 +74,7 @@ class Executor:
 
     async def _paper(self, trade_id: int, signal: Signal, count: int, limit: float, mult: float) -> None:
         """Simulated IOC against the real book, re-read after a latency delay."""
+        started = time.time()
         await asyncio.sleep(self.s.paper_latency_ms / 1000)
         try:
             book = await self.client.orderbook(signal.ticker)
@@ -80,7 +90,9 @@ class Executor:
             spent += take * price
         filled = count - remaining
         if not filled:
-            self.db.update_trade(trade_id, status="unfilled", note="price moved past limit")
+            self.db.update_trade(trade_id, status="unfilled", note=(
+                f"price moved past limit: ask {signal.ask:.3f} -> {book.best_ask(signal.side) or 0:.3f} "
+                f"after {time.time() - started:.1f}s"))
             return
         avg = spent / filled
         self.db.update_trade(trade_id, status="open", contracts=filled, entry_price=avg,
@@ -125,13 +137,142 @@ class Executor:
                              slippage=avg - t["signal_price"], fees=sum(num(f.get("fee_cost")) for f in fills),
                              note="verified by Kalshi fills")
 
+    # --- exits ---
+    def remaining(self, t: dict) -> float:
+        return round(t["contracts"] - self.db.exited(t["id"])[0], 2)
+
+    async def exit(self, trade_id: int, reason: str) -> dict:
+        """Sell an open position. Allowed during an emergency stop: it can only reduce risk."""
+        async with self.lock:
+            rows = self.db.rows("SELECT * FROM trades WHERE id=? AND status='open'", (trade_id,))
+            if not rows:
+                return {"ok": False, "reason": "no open position"}
+            t = rows[0]
+            if t["close_ts"] <= time.time():
+                return {"ok": False, "reason": "market has closed; it will settle"}
+            if self.db.rows("SELECT 1 FROM exits WHERE trade_id=? AND status IN ('pending','unknown')", (trade_id,)):
+                return {"ok": False, "reason": "an earlier exit order is still unverified"}
+            count = self.remaining(t)
+            live = t["mode"] == "live"
+            try:
+                if live:  # never sell more than Kalshi says we hold on that side
+                    held = await self.client.position(t["ticker"])
+                    count = min(count, max(held if t["side"] == "yes" else -held, 0))
+                book = await self.client.orderbook(t["ticker"])
+            except Exception as e:
+                return {"ok": False, "reason": f"cannot verify position or book: {e}"}
+            if count <= 0:
+                return {"ok": False, "reason": "Kalshi shows no position to sell"}
+            bid = book.best_bid(t["side"])
+            if bid is None:
+                return {"ok": False, "reason": "no buyers in the book"}
+            limit = tick_down(bid - self.s.max_slippage)
+            coid = str(uuid.uuid4())
+            exit_id = self.db.execute(
+                "INSERT INTO exits(trade_id,client_order_id,status,requested,limit_price,reason,created_at) "
+                "VALUES(?,?,'pending',?,?,?,?)", (trade_id, coid, count, limit, reason, time.time())).lastrowid
+            if live:
+                await self._live_exit(exit_id, t, count, limit, coid)
+            else:
+                await self._paper_exit(exit_id, t, count, limit)
+            self._close_if_flat(trade_id)
+            e = self.db.rows("SELECT * FROM exits WHERE id=?", (exit_id,))[0]
+            return {"ok": e["status"] == "filled", "status": e["status"], "contracts": e["contracts"],
+                    "reason": e["note"]}
+
+    async def _paper_exit(self, exit_id: int, t: dict, count: float, limit: float) -> None:
+        await asyncio.sleep(self.s.paper_latency_ms / 1000)
+        try:
+            book = await self.client.orderbook(t["ticker"])
+        except Exception as e:
+            self._update_exit(exit_id, status="failed", note=f"book unavailable: {e}")
+            return
+        bids = book.yes if t["side"] == "yes" else book.no
+        remaining, got = count, 0.0
+        for price, size in sorted(bids.items(), reverse=True):
+            if price < limit - 1e-9 or remaining <= 0:
+                break
+            take = min(remaining, size)
+            remaining -= take
+            got += take * price
+        filled = round(count - remaining, 2)
+        if not filled:
+            self._update_exit(exit_id, status="unfilled", note="bid moved past limit")
+            return
+        avg = got / filled
+        self._update_exit(exit_id, status="filled", contracts=filled, price=avg,
+                          fees=taker_fee(filled, avg, self.s.fee_rate), note="simulated fill")
+
+    async def _live_exit(self, exit_id: int, t: dict, count: float, limit: float, coid: str) -> None:
+        other = "no" if t["side"] == "yes" else "yes"
+        try:
+            resp = await self.client.create_order(ticker=t["ticker"], outcome=other, count=count,
+                                                  price=round(1 - limit, 4), client_order_id=coid, reduce_only=True)
+        except KalshiError as e:
+            status = "rejected" if 400 <= e.status < 500 and e.status != 409 else "unknown"
+            self._update_exit(exit_id, status=status, note=str(e))
+            return
+        except Exception as e:  # never resubmit; reconcile() finds out what happened
+            self._update_exit(exit_id, status="unknown", note=f"{type(e).__name__}: {e}")
+            return
+        await self._verify_exit(exit_id, t, resp.get("order_id"), num(resp.get("fill_count")))
+
+    async def _verify_exit(self, exit_id: int, t: dict, order_id: str, expected: float) -> None:
+        if expected <= 0:
+            self._update_exit(exit_id, status="unfilled", order_id=order_id, note="IOC not filled")
+            return
+        try:
+            fills = await self.client.fills(order_id)
+        except Exception as e:
+            log.warning("exit fills for %s: %s", order_id, e)
+            fills = []
+        filled = sum(num(f.get("count_fp")) for f in fills)
+        if filled + 1e-9 < expected:
+            self._update_exit(exit_id, status="unknown", order_id=order_id, note="waiting for fill records")
+            return
+        key = f"{t['side']}_price_dollars"  # what our side was worth in that match
+        self._update_exit(exit_id, status="filled", order_id=order_id, contracts=filled,
+                          price=sum(num(f["count_fp"]) * num(f[key]) for f in fills) / filled,
+                          fees=sum(num(f.get("fee_cost")) for f in fills), note="verified by Kalshi fills")
+
+    def _update_exit(self, exit_id: int, **values) -> None:
+        sets = ",".join(f"{k}=?" for k in values)
+        self.db.execute(f"UPDATE exits SET {sets} WHERE id=?", (*values.values(), exit_id))
+
+    def _close_if_flat(self, trade_id: int) -> None:
+        t = self.db.rows("SELECT * FROM trades WHERE id=?", (trade_id,))[0]
+        sold, proceeds, fees = self.db.exited(trade_id)
+        if t["status"] == "open" and sold >= t["contracts"] - 1e-9:
+            pnl = proceeds - fees - t["contracts"] * t["entry_price"] - t["fees"]
+            self.db.update_trade(trade_id, status="closed", pnl=round(pnl, 4), settled_at=time.time())
+
+    async def close_all(self) -> list[dict]:
+        ids = [r["id"] for r in self.db.rows("SELECT id FROM trades WHERE status='open' AND close_ts>?",
+                                             (time.time(),))]
+        return [{"trade_id": i, **await self.exit(i, "manual close all")} for i in ids]
+
     async def reconcile(self) -> None:
         async with self.lock:
             # a paper entry left pending by a crash never happened
             self.db.execute("UPDATE trades SET status='failed', note='interrupted' "
                             "WHERE mode='paper' AND status='pending'")
+            self.db.execute("UPDATE exits SET status='failed', note='interrupted' WHERE status='pending' AND "
+                            "trade_id IN (SELECT id FROM trades WHERE mode!='live')")
             if not self.client.signer:
                 return
+            for e in self.db.rows("SELECT e.*, t.ticker, t.close_ts FROM exits e JOIN trades t ON t.id=e.trade_id "
+                                  "WHERE t.mode='live' AND e.status IN ('pending','unknown')"):
+                try:
+                    t = self.db.rows("SELECT * FROM trades WHERE id=?", (e["trade_id"],))[0]
+                    order = next((o for o in await self.client.orders(e["ticker"])
+                                  if o.get("client_order_id") == e["client_order_id"]), None)
+                    if order:
+                        await self._verify_exit(e["id"], t, order["order_id"], num(order.get("fill_count_fp")))
+                        self._close_if_flat(t["id"])
+                    elif time.time() > e["close_ts"] + 120:
+                        self._update_exit(e["id"], status="failed", note="Kalshi has no such order")
+                except Exception as err:
+                    log.warning("reconcile exit %s: %s", e["id"], err)
             for t in self.db.rows("SELECT * FROM trades WHERE mode='live' AND status IN ('pending','unknown')"):
                 try:
                     order = next((o for o in await self.client.orders(t["ticker"])
@@ -176,7 +317,12 @@ class Executor:
                 continue
             self.db.execute("UPDATE market_outcomes SET result=? WHERE ticker=?", (result, ticker))
             for t in self.db.rows("SELECT * FROM trades WHERE ticker=? AND status='open'", (ticker,)):
+                if self.db.rows("SELECT 1 FROM exits WHERE trade_id=? AND status IN ('pending','unknown')",
+                                (t["id"],)):
+                    continue  # know what was sold before scoring what is left
                 pay = float(value) if t["side"] == "yes" else 1 - float(value)
-                pnl = t["contracts"] * (pay - t["entry_price"]) - t["fees"]
+                sold, proceeds, exit_fees = self.db.exited(t["id"])
+                pnl = proceeds + (t["contracts"] - sold) * pay - exit_fees - t["contracts"] * t["entry_price"] \
+                    - t["fees"]
                 self.db.update_trade(t["id"], status="settled", result=result, pnl=round(pnl, 4),
                                      settled_at=time.time())

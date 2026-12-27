@@ -49,13 +49,21 @@ ul{margin:6px 0;padding-left:18px}
       <button id="resume">Resume after losses</button>
       <button id="paper">Use paper</button>
       <button id="live">Enable real money…</button>
+      <button id="closeall">Close open positions…</button>
     </div>
+    <p class="dim">Emergency stop blocks new trades only. Closing positions is a separate action.</p>
     <p id="msg" class="warn"></p><div id="feeds"></div>
   </section>
   <section class="card"><h2>Whale activity (anonymous public tape)</h2><div id="whale"></div>
     <div class="scroll"><table id="whales"></table></div></section>
   <section class="card"><h2>Order book (bids)</h2><div class="scroll"><table id="book"></table></div></section>
   <section class="card"><h2>Performance</h2><div id="perf"></div><canvas id="curve"></canvas></section>
+  <section class="card"><h2>Upgraded signal (v2, paper)</h2><div id="dir2" class="big">–</div><div id="signal2"></div></section>
+  <section class="card"><h2>Price health</h2><div id="health"></div></section>
+  <section class="card wide"><h2>Existing (v1) against upgraded (v2), live paper</h2><div class="scroll"><table id="compare"></table></div>
+    <div class="scroll"><table id="bytime"></table></div><div class="scroll"><table id="bystrength"></table></div>
+    <p id="locked" class="warn"></p></section>
+  <section class="card wide"><h2>Exit orders</h2><div class="scroll"><table id="exits"></table></div></section>
   <section class="card wide"><h2>Open positions</h2><div class="scroll"><table id="open"></table></div></section>
   <section class="card wide"><h2>Trade history</h2><div class="scroll"><table id="trades"></table></div></section>
   <section class="card wide"><h2>Recent errors</h2><div id="errors" class="dim">none</div></section>
@@ -67,7 +75,7 @@ let S = null;
 function el(tag, text, cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
 function rows(id, list){$(id).replaceChildren(...list.map(([k,v,c])=>{const r=el('div',undefined,'row');r.append(el('span',k),el('span',v,c));return r}))}
 function table(id, head, body){
-  const mk=(cells,tag)=>{const tr=el('tr');cells.forEach(c=>{const [t,k]=Array.isArray(c)?c:[c];tr.append(el(tag,t,k))});return tr};
+  const mk=(cells,tag)=>{const tr=el('tr');cells.forEach(c=>{if(c instanceof Node){const td=el(tag);td.append(c);tr.append(td);return}const [t,k]=Array.isArray(c)?c:[c];tr.append(el(tag,t,k))});return tr};
   $(id).replaceChildren(mk(head,'th'),...(body.length?body.map(r=>mk(r,'td')):[mk(['none'],'td')]));
 }
 const usd=v=>v==null?'–':(v<0?'-$':'$')+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -120,8 +128,31 @@ function render(s){
     ['Net P&L',usd(p.net_pnl),tone(p.net_pnl)],['Max drawdown',usd(p.max_drawdown)],['Fees paid',usd(p.fees_paid)],
     ['Avg slippage',p.avg_slippage==null?'–':(p.avg_slippage*100).toFixed(2)+'¢']]);
   draw([0,...p.curve]);
-  table('open',['Mode','Market','Side','Status','Contracts','Entry','Confidence'],s.open_positions.map(x=>
-    [x.mode,x.ticker,dir(x.side),x.status,x.contracts,px(x.entry_price),pct(x.confidence)]));
+  table('open',['Mode','Market','Side','Status','Holding','Entry','Confidence',''],s.open_positions.map(x=>{
+    let b='';if(x.status==='open'){b=el('button','Close');b.onclick=()=>confirm('Sell this '+x.mode+' position now?')&&post('/api/close',{trade_id:x.id})}
+    return [x.mode,x.ticker,dir(x.side),x.status,x.remaining,px(x.entry_price),pct(x.confidence),b]}));
+  table('exits',['Time','Mode','Market','Reason','Status','Sold','Price','Fees','Note'],s.exits.map(x=>
+    [time(x.created_at),x.mode,x.ticker,x.reason,x.status,x.contracts,px(x.price),usd(x.fees),x.note]));
+  const g2=s.signal_v2;
+  $('dir2').textContent=g2?g2.direction+' '+pct(g2.confidence):'–';
+  $('dir2').className='big '+(g2?(g2.direction==='UP'?'up':'down'):'');
+  rows('signal2',g2?[['P(up)',pct(g2.p_up)],['Ask',px(g2.ask)],['Edge after fee',g2.edge==null?'–':(g2.edge*100).toFixed(1)+'¢'],
+    ['Decision',g2.tradable?'QUALIFIES':'NO TRADE',g2.tradable?'up':'dim']]:[['Status',s.strategy_v2?s.status:'no model: run research']]);
+  if(g2&&g2.blockers.length){const u=el('ul',undefined,'dim');g2.blockers.forEach(b=>u.append(el('li',b)));$('signal2').append(u)}
+  const h=s.prices, c=h.checks;
+  rows('health',[['Price used',h.source||'–'],['BRTI (settlement index)',h.brti?usd(h.brti):'needs API key',h.brti?'':'warn'],
+    ['Feed problems',h.problems.length?h.problems.join('; '):'none',h.problems.length?'down':'up'],
+    ['Markets checked against BRTI',c.n],['Mean estimate error',c.n?c.mean_abs_bps.toFixed(2)+' bp':'–'],
+    ['Coinbase named wrong winner',c.n?c.wrong+' of '+c.n:'–']]);
+  const a=s.performance.paper, v=s.performance.paper_v2;
+  const line=(n,f)=>[n,f(a),f(v)];
+  table('compare',['','v1 existing','v2 upgraded'],[line('Trades',x=>x.trades),line('Won / lost',x=>x.wins+' / '+x.losses),
+    line('Win rate',x=>pct(x.win_rate)),line('Net after fees',x=>usd(x.net_pnl)),line('Max drawdown',x=>usd(x.max_drawdown)),
+    line('Average win',x=>usd(x.avg_win)),line('Average loss',x=>usd(x.avg_loss))]);
+  const group=(id,title,key)=>table(id,[title,'Strategy','Trades','Win rate','Net'],[['v1',a],['v2',v]].flatMap(([n,x])=>
+    x[key].map(g=>[g.bucket,n,g.trades,pct(g.win_rate),[usd(g.net),tone(g.net)]])));
+  group('bytime','Entry time','by_entry_time');group('bystrength','Signal strength','by_strength');
+  $('locked').textContent=s.live_locked.length?'Real money is locked: '+s.live_locked.join('; '):'';
   table('trades',['Time','Mode','Market','Side','Status','Qty','Entry','Slip','Fees','P&L','Note'],s.trades.map(x=>
     [new Date(x.created_at*1000).toLocaleString(),x.mode,x.ticker,dir(x.side),x.status,x.contracts,px(x.entry_price),
      px(x.slippage),usd(x.fees),[usd(x.pnl),tone(x.pnl)],x.note]));
@@ -141,6 +172,7 @@ $('stop').onclick=()=>post('/api/stop');
 $('clear').onclick=()=>confirm('Allow new orders again?')&&post('/api/clear-stop');
 $('auto').onclick=()=>post('/api/auto',{on:!(S&&S.auto_trade)});
 $('resume').onclick=()=>confirm('Reset the consecutive-loss pause?')&&post('/api/resume');
+$('closeall').onclick=()=>confirm('Sell ALL open positions at the current bid? This cannot be undone.')&&post('/api/close-all');
 $('paper').onclick=()=>post('/api/mode',{mode:'paper'});
 $('live').onclick=()=>{const c=prompt('REAL MONEY. You can lose everything you stake.\nType ENABLE LIVE TRADING to confirm.');if(c!==null)post('/api/mode',{mode:'live',confirm:c})};
 async function connect(){

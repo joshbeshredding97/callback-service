@@ -381,11 +381,15 @@ def test_engine_full_step_places_one_paper_trade():
         ws_up = {"coinbase": False, "binance": False}
         def price(self, source="coinbase", max_age=5): return 100.3
         def divergence(self): return 0.0
+        def problems(self, max_divergence): return []
+        candles = {}
         def reference_at(self, ts): return 100.0
         def series(self):
             return list(candles(120, int(now // 60 * 60) - 119 * 60).values())
 
     engine = Engine(s, DB(":memory:"), client=fake.client(signer=False), btc=Btc())
+
+    engine.strategy_v2 = None  # isolate the existing strategy from whatever model file is present
 
     async def go():
         await engine.step()

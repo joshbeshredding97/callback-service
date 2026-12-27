@@ -126,10 +126,10 @@ class KalshiClient:
                 # Only reads are retried. A retried order could be a duplicate order.
                 if method != "GET" or attempt == self.attempts - 1:
                     raise
-                await asyncio.sleep(min(0.5 * 2 ** attempt, 20))
+                await asyncio.sleep(min(0.5 * 2 ** attempt, 4))
                 continue
             if r.status_code in (429, 500, 502, 503, 504) and method == "GET" and attempt < self.attempts - 1:
-                await asyncio.sleep(min(0.5 * 2 ** attempt, 20))
+                await asyncio.sleep(min(0.5 * 2 ** attempt, 4))
                 continue
             if r.status_code >= 400:
                 raise KalshiError(r.status_code, r.text[:400])
@@ -190,8 +190,12 @@ class KalshiClient:
         data = await self.request("GET", "/portfolio/positions", params={"ticker": ticker}, auth=True)
         return sum(num(p.get("position_fp")) for p in data.get("market_positions") or [] if p.get("ticker") == ticker)
 
-    async def create_order(self, *, ticker: str, outcome: str, count: int, price: float, client_order_id: str) -> dict:
-        """Immediate-or-cancel buy of `outcome` ('yes'/'no') paying at most `price` per contract."""
+    async def create_order(self, *, ticker: str, outcome: str, count: float, price: float, client_order_id: str,
+                           reduce_only: bool = False) -> dict:
+        """Immediate-or-cancel buy of `outcome` ('yes'/'no') paying at most `price` per contract.
+
+        With reduce_only it can only shrink an existing position: buying NO at 1-p sells YES at p.
+        """
         yes_price = price if outcome == "yes" else 1 - price
         return await self.request("POST", "/portfolio/events/orders", auth=True, body={
             "ticker": ticker,
@@ -202,6 +206,7 @@ class KalshiClient:
             "time_in_force": "immediate_or_cancel",
             "self_trade_prevention_type": "taker_at_cross",
             "cancel_order_on_pause": True,
+            **({"reduce_only": True} if reduce_only else {}),
         })
 
     async def orders(self, ticker: str) -> list[dict]:

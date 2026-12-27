@@ -1,0 +1,30 @@
+{
+ "weights": {
+  "intercept": -0.045662267063492794,
+  "contract_price": 0.07444669364332777,
+  "contract_momentum": -0.020866894193679073,
+  "vol_model": 0.3937155661458837,
+  "momentum": 0.034090127206870005,
+  "ema": -0.4016537534403839,
+  "rsi": 0.22226671486304123,
+  "volume": -0.05347389637581299,
+  "volatility": 0.0335700177482708,
+  "time": -0.026624484148122143
+ },
+ "config": {
+  "features": "all",
+  "min_edge": 0.03,
+  "window": [
+   2,
+   13
+  ],
+  "band": [
+   0.1,
+   0.9
+  ],
+  "exit": "hold"
+ },
+ "fitted_to": 1798355700,
+ "passed_validation": false,
+ "backtest_improved": false
+}

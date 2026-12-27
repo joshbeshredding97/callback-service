@@ -16,6 +16,10 @@ class ModeBody(BaseModel):
     confirm: str = ""
 
 
+class CloseBody(BaseModel):
+    trade_id: int
+
+
 class ToggleBody(BaseModel):
     on: bool
 
@@ -101,6 +105,17 @@ def create_app(engine, run_engine: bool = True) -> FastAPI:
         except Exception as e:
             return {"stopped": True, "warning": f"stopped, but could not check resting orders: {e}"}
         return {"stopped": True}
+
+    @app.post("/api/close")
+    async def close(body: CloseBody):
+        result = await engine.executor.exit(body.trade_id, "manual")
+        return result if result["ok"] else {**result, "warning": f"not sold: {result['reason']}"}
+
+    @app.post("/api/close-all")
+    async def close_all():
+        results = await engine.executor.close_all()
+        failed = [f"#{r['trade_id']}: {r['reason']}" for r in results if not r["ok"]]
+        return {"results": results, **({"warning": "not sold: " + "; ".join(failed)} if failed else {})}
 
     @app.post("/api/clear-stop")
     async def clear_stop():

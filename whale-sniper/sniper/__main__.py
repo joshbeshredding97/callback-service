@@ -93,10 +93,16 @@ def main() -> int:
     sub.add_parser("run", help="start the bot and dashboard (default)")
     sub.add_parser("check", help="test connections without trading")
     sub.add_parser("report", help="print recorded performance")
+    dl = sub.add_parser("download", help="download real Kalshi market history")
+    dl.add_argument("--days", type=float, default=60)
+    dl.add_argument("--tape-sample", type=int, default=500, help="markets to sample trades for")
     bt = sub.add_parser("backtest", help="test the signal on history")
     bt.add_argument("--source", choices=["btc", "kalshi"], default="btc")
     bt.add_argument("--days", type=float, default=14)
     bt.add_argument("--decide-at", type=int, default=5, help="minutes after market open")
+    rs = sub.add_parser("research", help="walk-forward comparison of v1 and v2 on downloaded history")
+    rs.add_argument("--train-days", type=int, default=25)
+    rs.add_argument("--test-days", type=int, default=7)
     tr = sub.add_parser("train", help="fit BTC feature weights, keep only if better out of sample")
     tr.add_argument("--days", type=float, default=30)
     args = parser.parse_args()
@@ -113,17 +119,26 @@ def main() -> int:
         logging.info("dashboard: http://%s:%s  (paper trading)", s.host, s.port)
         uvicorn.run(app, host=s.host, port=s.port, log_level="warning")
         return 0
+    if args.cmd == "download":
+        from . import history
+
+        setup_logging(s)
+        return asyncio.run(history.download(s, args.days, args.tape_sample))
     if args.cmd == "check":
         return asyncio.run(check(s))
     if args.cmd == "report":
         from . import stats
 
         db = DB(s.database)
-        for mode in ("paper", "live"):
+        for mode in ("paper", "paper_v2", "live"):
             perf = stats.performance(db, mode)
             perf.pop("curve")
             print(mode, json.dumps(perf, indent=2))
         return 0
+    if args.cmd == "research":
+        from .research import research_command
+
+        return asyncio.run(research_command(s, args.train_days, args.test_days))
     from . import backtest
 
     if args.cmd == "train":
