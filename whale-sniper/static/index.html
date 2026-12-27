@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whale Sniper AI</title>
+<style>
+:root{--bg:#0b0f14;--card:#141b24;--line:#243040;--fg:#e6edf3;--dim:#8b98a8;--up:#3fb950;--down:#f85149;--warn:#d29922}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;padding:12px}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
+h1{font-size:18px;margin:0}h2{font-size:12px;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.wide{grid-column:1/-1}
+.big{font-size:30px;font-weight:700}
+.row{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:3px 0}
+.row span:first-child{color:var(--dim)}
+.up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}.dim{color:var(--dim)}
+.badge{padding:3px 10px;border-radius:99px;border:1px solid var(--line);font-weight:600}
+.badge.live{background:var(--down);border-color:var(--down)}
+button{background:#1f2937;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer}
+button.danger{background:#8e1519;border-color:var(--down);font-weight:700}
+.buttons{display:flex;flex-wrap:wrap;gap:8px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:500}
+canvas{width:100%;height:120px}
+ul{margin:6px 0;padding-left:18px}
+#banner{display:none;background:#8e1519;padding:10px;border-radius:8px;margin-bottom:12px;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <h1>🐋 Whale Sniper AI</h1>
+  <div><span id="mode" class="badge">PAPER</span> <span id="conn" class="dim">connecting…</span></div>
+</header>
+<div id="banner">EMERGENCY STOP IS ON. No new orders.</div>
+<div class="grid">
+  <section class="card"><h2>Bitcoin</h2><div id="price" class="big">–</div><div id="btc"></div></section>
+  <section class="card"><h2>Market countdown</h2><div id="count" class="big">–</div><div id="market"></div></section>
+  <section class="card"><h2>Signal</h2><div id="dir" class="big">–</div><div id="signal"></div></section>
+  <section class="card"><h2>Today and risk</h2><div id="pnl" class="big">–</div><div id="risk"></div></section>
+  <section class="card"><h2>Controls</h2>
+    <div class="buttons">
+      <button class="danger" id="stop">EMERGENCY STOP</button>
+      <button id="clear">Clear stop</button>
+      <button id="auto">Auto-trade</button>
+      <button id="resume">Resume after losses</button>
+      <button id="paper">Use paper</button>
+      <button id="live">Enable real money…</button>
+    </div>
+    <p id="msg" class="warn"></p><div id="feeds"></div>
+  </section>
+  <section class="card"><h2>Whale activity (anonymous public tape)</h2><div id="whale"></div>
+    <div class="scroll"><table id="whales"></table></div></section>
+  <section class="card"><h2>Order book (bids)</h2><div class="scroll"><table id="book"></table></div></section>
+  <section class="card"><h2>Performance</h2><div id="perf"></div><canvas id="curve"></canvas></section>
+  <section class="card wide"><h2>Open positions</h2><div class="scroll"><table id="open"></table></div></section>
+  <section class="card wide"><h2>Trade history</h2><div class="scroll"><table id="trades"></table></div></section>
+  <section class="card wide"><h2>Recent errors</h2><div id="errors" class="dim">none</div></section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let S = null;
+// every value goes in through textContent, so API text can never become markup
+function el(tag, text, cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
+function rows(id, list){$(id).replaceChildren(...list.map(([k,v,c])=>{const r=el('div',undefined,'row');r.append(el('span',k),el('span',v,c));return r}))}
+function table(id, head, body){
+  const mk=(cells,tag)=>{const tr=el('tr');cells.forEach(c=>{const [t,k]=Array.isArray(c)?c:[c];tr.append(el(tag,t,k))});return tr};
+  $(id).replaceChildren(mk(head,'th'),...(body.length?body.map(r=>mk(r,'td')):[mk(['none'],'td')]));
+}
+const usd=v=>v==null?'–':(v<0?'-$':'$')+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct=v=>v==null?'–':(v*100).toFixed(1)+'%';
+const px=v=>v==null?'–':(v*100).toFixed(1)+'¢';
+const tone=v=>v>0?'up':v<0?'down':'';
+const dir=s=>s==='yes'?['UP','up']:['DOWN','down'];
+const time=t=>new Date(t*1000).toLocaleTimeString();
+
+function render(s){
+  S=s;
+  $('mode').textContent=s.mode==='live'?'REAL MONEY':'PAPER';
+  $('mode').className='badge'+(s.mode==='live'?' live':'');
+  $('banner').style.display=s.emergency_stop?'block':'none';
+  $('auto').textContent='Auto-trade: '+(s.auto_trade?'ON':'OFF');
+  const f=s.feed, t=s.ta;
+  $('price').textContent=usd(f.coinbase);
+  rows('btc',[['Coinbase',usd(f.coinbase)],['Binance.US',usd(f.binance)],
+    ['RSI 14',t?t.rsi.toFixed(1):'–'],['EMA 9 / 21',t?t.ema9.toFixed(0)+' / '+t.ema21.toFixed(0):'–'],
+    ['5m momentum',t?pct(t.momentum_5m):'–',t?tone(t.momentum_5m):''],
+    ['Volatility (1m)',t?pct(t.sigma_1m):'–'],['Volume vs average',t?t.volume_ratio.toFixed(2)+'×':'–'],
+    ['15m candle',t?t.candle_15m:'–',t?(t.candle_15m==='UP'?'up':'down'):'']]);
+  const m=s.market;
+  $('count').textContent=m?Math.floor(m.seconds_left/60)+':'+String(Math.floor(m.seconds_left%60)).padStart(2,'0'):'–';
+  rows('market',m?[['Ticker',m.ticker],['Target',usd(m.target)],['YES bid / ask',px(m.yes_bid)+' / '+px(m.yes_ask)],
+    ['NO bid / ask',px(m.no_bid)+' / '+px(m.no_ask)],['Volume',Math.round(m.volume).toLocaleString()],
+    ['Open interest',Math.round(m.open_interest).toLocaleString()]]:[['Status',s.status]]);
+  const g=s.signal;
+  $('dir').textContent=g?g.direction+' '+pct(g.confidence):'–';
+  $('dir').className='big '+(g?(g.direction==='UP'?'up':'down'):'');
+  rows('signal',g?[['P(up)',pct(g.p_up)],['Ask for '+g.direction,px(g.ask)],['Edge after fee',g.edge==null?'–':(g.edge*100).toFixed(1)+'¢',tone(g.edge)],
+    ['Decision',g.tradable?'QUALIFIES':'NO TRADE',g.tradable?'up':'dim']]:[['Status',s.status]]);
+  if(g&&g.blockers.length){const u=el('ul',undefined,'dim');g.blockers.forEach(b=>u.append(el('li',b)));$('signal').append(u)}
+  const r=s.risk;
+  $('pnl').textContent=usd(r.daily_pnl);$('pnl').className='big '+tone(r.daily_pnl);
+  rows('risk',[['Stake per market',usd(r.stake)],['Daily loss limit',usd(r.daily_limit)],['Open exposure',usd(r.open_exposure)],
+    ['Consecutive losses',r.consecutive_losses+' / '+r.max_consecutive,r.consecutive_losses>=r.max_consecutive?'down':'']]);
+  rows('feeds',[['Status',s.status],['Coinbase WS',f.coinbase_ws?'up':'REST fallback'],['Binance WS',f.binance_ws?'up':'REST fallback'],
+    ['Kalshi WS',f.kalshi_ws?'up':(s.credentials?'REST fallback':'REST (no API key)')]]);
+  const w=s.whale, ft=w.follow_through;
+  rows('whale',[['Large UP (5m)',usd(w.large_yes_usd),'up'],['Large DOWN (5m)',usd(w.large_no_usd),'down'],
+    ['Repeated buying',w.repeated_buying||'none'],['Volume spike',w.volume_spike?w.volume_ratio.toFixed(1)+'× normal':'no',w.volume_spike?'warn':''],
+    ['Large-flow matched result',ft.markets?pct(ft.rate)+' of '+ft.markets+' markets':'no data yet']]);
+  table('whales',['Time','Side','Contracts','Price','Value'],w.recent.map(x=>[time(x.ts),dir(x.side),Math.round(x.contracts),px(x.price),usd(x.notional)]));
+  const yb=(m&&m.yes_book)||[], nb=(m&&m.no_book)||[];
+  table('book',['YES price','Size','NO price','Size'],Array.from({length:Math.max(yb.length,nb.length)},(_,i)=>
+    [yb[i]?px(yb[i][0]):'',yb[i]?Math.round(yb[i][1]):'',nb[i]?px(nb[i][0]):'',nb[i]?Math.round(nb[i][1]):'']));
+  const p=s.performance[s.mode];
+  rows('perf',[['Mode',s.mode],['Settled trades',p.trades],['Win rate',p.trades?pct(p.win_rate)+' ('+p.wins+'W '+p.losses+'L)':'no trades yet'],
+    ['Net P&L',usd(p.net_pnl),tone(p.net_pnl)],['Max drawdown',usd(p.max_drawdown)],['Fees paid',usd(p.fees_paid)],
+    ['Avg slippage',p.avg_slippage==null?'–':(p.avg_slippage*100).toFixed(2)+'¢']]);
+  draw([0,...p.curve]);
+  table('open',['Mode','Market','Side','Status','Contracts','Entry','Confidence'],s.open_positions.map(x=>
+    [x.mode,x.ticker,dir(x.side),x.status,x.contracts,px(x.entry_price),pct(x.confidence)]));
+  table('trades',['Time','Mode','Market','Side','Status','Qty','Entry','Slip','Fees','P&L','Note'],s.trades.map(x=>
+    [new Date(x.created_at*1000).toLocaleString(),x.mode,x.ticker,dir(x.side),x.status,x.contracts,px(x.entry_price),
+     px(x.slippage),usd(x.fees),[usd(x.pnl),tone(x.pnl)],x.note]));
+  $('errors').replaceChildren(...(s.errors.length?s.errors.map(e=>el('div',e)):[el('div','none')]));
+}
+function draw(pts){
+  const c=$('curve'),w=c.width=c.clientWidth,h=c.height=120,x=c.getContext('2d');
+  const lo=Math.min(...pts),hi=Math.max(...pts),span=(hi-lo)||1;
+  x.strokeStyle=pts.at(-1)>=0?'#3fb950':'#f85149';x.lineWidth=2;x.beginPath();
+  pts.forEach((v,i)=>{const px_=i/Math.max(pts.length-1,1)*w,py=h-6-(v-lo)/span*(h-12);i?x.lineTo(px_,py):x.moveTo(px_,py)});x.stroke();
+}
+async function post(url, body){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'sniper'},body:JSON.stringify(body||{})});
+  const j=await r.json();$('msg').textContent=j.error||j.warning||'';
+}
+$('stop').onclick=()=>post('/api/stop');
+$('clear').onclick=()=>confirm('Allow new orders again?')&&post('/api/clear-stop');
+$('auto').onclick=()=>post('/api/auto',{on:!(S&&S.auto_trade)});
+$('resume').onclick=()=>confirm('Reset the consecutive-loss pause?')&&post('/api/resume');
+$('paper').onclick=()=>post('/api/mode',{mode:'paper'});
+$('live').onclick=()=>{const c=prompt('REAL MONEY. You can lose everything you stake.\nType ENABLE LIVE TRADING to confirm.');if(c!==null)post('/api/mode',{mode:'live',confirm:c})};
+async function connect(){
+  try{
+    const {token}=await (await fetch('/api/ws-token')).json();
+    const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?token='+encodeURIComponent(token));
+    ws.onopen=()=>$('conn').textContent='● live';
+    ws.onmessage=e=>render(JSON.parse(e.data));
+    ws.onclose=()=>{$('conn').textContent='disconnected, data is stale';setTimeout(connect,2000)};
+  }catch(e){$('conn').textContent='server unreachable';setTimeout(connect,3000)}
+}
+connect();
+</script>
+</body>
+</html>

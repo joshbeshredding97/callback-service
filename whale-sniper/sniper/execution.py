@@ -1,0 +1,181 @@
+"""Order submission, fill verification, reconciliation and settlement."""
+import asyncio
+import logging
+import time
+import uuid
+
+import httpx
+
+from .kalshi import KalshiError, num
+from .signals import Signal, taker_fee
+
+log = logging.getLogger("execution")
+
+
+class Executor:
+    def __init__(self, settings, db, risk, client):
+        self.s, self.db, self.risk, self.client = settings, db, risk, client
+        self.lock = asyncio.Lock()
+
+    async def execute(self, mode: str, signal: Signal, close_ts: float, fee_multiplier: float = 1.0) -> dict:
+        async with self.lock:
+            if not signal.tradable or signal.ask is None or signal.contracts < 1:
+                return {"ok": False, "reason": "signal not tradable"}
+            limit = round(min(signal.ask + self.s.max_slippage, self.s.max_price), 2)
+            limit = max(limit, signal.ask)
+            # size at the worst price we accept, so a slipped fill still fits the stake
+            count = signal.contracts
+            while count and count * limit + taker_fee(count, limit, self.s.fee_rate, fee_multiplier) > self.s.stake_usd:
+                count -= 1
+            cost = count * limit + taker_fee(count, limit, self.s.fee_rate, fee_multiplier)
+            reasons = [] if count else ["stake buys no contracts"]
+            if mode == "live":
+                reasons += await self._live_checks(signal.ticker, cost)
+            # last, with no await before the insert: an emergency stop pressed meanwhile still applies
+            reasons += self.risk.check(mode, cost)
+            if reasons:
+                return {"ok": False, "reason": "; ".join(reasons)}
+            coid = str(uuid.uuid4())
+            trade_id = self.db.insert_trade(
+                mode=mode, ticker=signal.ticker, side=signal.side, client_order_id=coid, status="pending",
+                requested=count, limit_price=limit, signal_price=signal.ask,
+                confidence=signal.confidence, edge=signal.edge, close_ts=close_ts)
+            if trade_id is None:
+                return {"ok": False, "reason": "already entered this market"}
+            if mode == "live":
+                await self._live(trade_id, signal, count, limit, coid)
+            else:
+                await self._paper(trade_id, signal, count, limit, fee_multiplier)
+            return {"ok": True, "trade_id": trade_id}
+
+    async def _live_checks(self, ticker: str, cost: float) -> list[str]:
+        if not self.s.live_trading_enabled:
+            return ["LIVE_TRADING_ENABLED is false"]
+        if self.db.rows("SELECT 1 FROM trades WHERE mode='live' AND status IN ('pending','unknown')"):
+            return ["an earlier live order is still unverified"]
+        try:
+            if await self.client.position(ticker):
+                return ["Kalshi already shows a position in this market"]
+            if await self.client.balance() < cost:
+                return ["insufficient Kalshi balance"]
+        except (KalshiError, httpx.HTTPError) as e:
+            return [f"account check failed: {e}"]
+        return []
+
+    async def _paper(self, trade_id: int, signal: Signal, count: int, limit: float, mult: float) -> None:
+        """Simulated IOC against the real book, re-read after a latency delay."""
+        await asyncio.sleep(self.s.paper_latency_ms / 1000)
+        try:
+            book = await self.client.orderbook(signal.ticker)
+        except Exception as e:
+            self.db.update_trade(trade_id, status="failed", note=f"book unavailable: {e}")
+            return
+        remaining, spent = count, 0.0
+        for price, size in book.asks(signal.side):
+            if price > limit + 1e-9 or remaining <= 0:
+                break
+            take = min(remaining, int(size))
+            remaining -= take
+            spent += take * price
+        filled = count - remaining
+        if not filled:
+            self.db.update_trade(trade_id, status="unfilled", note="price moved past limit")
+            return
+        avg = spent / filled
+        self.db.update_trade(trade_id, status="open", contracts=filled, entry_price=avg,
+                             slippage=avg - signal.ask,
+                             fees=taker_fee(filled, avg, self.s.fee_rate, mult), note="simulated fill")
+
+    async def _live(self, trade_id: int, signal: Signal, count: int, limit: float, coid: str) -> None:
+        try:
+            resp = await self.client.create_order(ticker=signal.ticker, outcome=signal.side,
+                                                  count=count, price=limit, client_order_id=coid)
+        except KalshiError as e:
+            # 4xx means Kalshi refused it. 409 (duplicate id) and 5xx mean it may exist.
+            if 400 <= e.status < 500 and e.status != 409:
+                self.db.update_trade(trade_id, status="rejected", note=str(e))
+            else:
+                self.db.update_trade(trade_id, status="unknown", note=str(e))
+            return
+        except Exception as e:  # never resubmit; reconcile() finds out what happened
+            self.db.update_trade(trade_id, status="unknown", note=f"{type(e).__name__}: {e}")
+            return
+        self.db.update_trade(trade_id, order_id=resp.get("order_id"))
+        await self._verify(trade_id, resp.get("order_id"), num(resp.get("fill_count")))
+
+    async def _verify(self, trade_id: int, order_id: str, expected: float) -> None:
+        """Record the fill from Kalshi's fill records, never from our own request."""
+        t = self.db.rows("SELECT * FROM trades WHERE id=?", (trade_id,))[0]
+        if expected <= 0:
+            self.db.update_trade(trade_id, status="unfilled", order_id=order_id, note="IOC not filled")
+            return
+        try:
+            fills = await self.client.fills(order_id)
+        except Exception as e:
+            log.warning("fills for %s: %s", order_id, e)
+            fills = []
+        filled = sum(num(f.get("count_fp")) for f in fills)
+        if filled + 1e-9 < expected:  # fill records lag; try again on the next pass
+            self.db.update_trade(trade_id, status="unknown", order_id=order_id, note="waiting for fill records")
+            return
+        key = f"{t['side']}_price_dollars"
+        avg = sum(num(f["count_fp"]) * num(f[key]) for f in fills) / filled
+        self.db.update_trade(trade_id, status="open", order_id=order_id, contracts=filled, entry_price=avg,
+                             slippage=avg - t["signal_price"], fees=sum(num(f.get("fee_cost")) for f in fills),
+                             note="verified by Kalshi fills")
+
+    async def reconcile(self) -> None:
+        async with self.lock:
+            # a paper entry left pending by a crash never happened
+            self.db.execute("UPDATE trades SET status='failed', note='interrupted' "
+                            "WHERE mode='paper' AND status='pending'")
+            if not self.client.signer:
+                return
+            for t in self.db.rows("SELECT * FROM trades WHERE mode='live' AND status IN ('pending','unknown')"):
+                try:
+                    order = next((o for o in await self.client.orders(t["ticker"])
+                                  if o.get("client_order_id") == t["client_order_id"]), None)
+                    if order:
+                        await self._verify(t["id"], order["order_id"], num(order.get("fill_count_fp")))
+                    elif time.time() > t["close_ts"] + 120 and not await self.client.position(t["ticker"]):
+                        self.db.update_trade(t["id"], status="failed", note="Kalshi has no such order")
+                except Exception as e:
+                    log.warning("reconcile trade %s: %s", t["id"], e)
+
+    async def cancel_resting(self) -> None:
+        """Entries are IOC so nothing should rest; cancel anything of ours that does."""
+        if not self.client.signer:
+            return
+        for t in self.db.rows("SELECT DISTINCT ticker FROM trades WHERE mode='live' AND close_ts>?",
+                              (time.time(),)):
+            ours = {r["client_order_id"] for r in
+                    self.db.rows("SELECT client_order_id FROM trades WHERE ticker=?", (t["ticker"],))}
+            for o in await self.client.orders(t["ticker"]):
+                if o.get("status") == "resting" and o.get("client_order_id") in ours:
+                    await self.client.cancel_order(o["order_id"])
+
+    async def settle(self) -> None:
+        """Score finished trades from Kalshi's published result (paper and live alike)."""
+        now = time.time()
+        tickers = {r["ticker"] for r in self.db.rows(
+            "SELECT ticker FROM trades WHERE status='open' AND close_ts<? UNION "
+            "SELECT ticker FROM market_outcomes WHERE result IS NULL AND close_ts<? AND close_ts>?",
+            (now, now, now - 86400))}
+        for ticker in tickers:
+            try:
+                m = await self.client.market(ticker)
+            except Exception as e:
+                log.warning("settlement lookup %s: %s", ticker, e)
+                continue
+            result = m.get("result")
+            value = m.get("settlement_value_dollars")
+            if value in (None, ""):
+                value = {"yes": 1.0, "no": 0.0}.get(result)
+            if value is None or m.get("status") not in ("determined", "finalized", "settled", "amended"):
+                continue
+            self.db.execute("UPDATE market_outcomes SET result=? WHERE ticker=?", (result, ticker))
+            for t in self.db.rows("SELECT * FROM trades WHERE ticker=? AND status='open'", (ticker,)):
+                pay = float(value) if t["side"] == "yes" else 1 - float(value)
+                pnl = t["contracts"] * (pay - t["entry_price"]) - t["fees"]
+                self.db.update_trade(t["id"], status="settled", result=result, pnl=round(pnl, 4),
+                                     settled_at=time.time())
