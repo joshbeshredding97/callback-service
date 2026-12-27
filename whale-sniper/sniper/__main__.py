@@ -103,6 +103,8 @@ def main() -> int:
     rs = sub.add_parser("research", help="walk-forward comparison of v1 and v2 on downloaded history")
     rs.add_argument("--train-days", type=int, default=25)
     rs.add_argument("--test-days", type=int, default=7)
+    sub.add_parser("execution", help="replay orders against real trade prints (run research first)")
+    sub.add_parser("performance", help="write reports/paper.md from the recorded paper trades")
     tr = sub.add_parser("train", help="fit BTC feature weights, keep only if better out of sample")
     tr.add_argument("--days", type=float, default=30)
     args = parser.parse_args()
@@ -139,6 +141,22 @@ def main() -> int:
         from .research import research_command
 
         return asyncio.run(research_command(s, args.train_days, args.test_days))
+    if args.cmd == "performance":
+        from . import stats
+        from .config import ROOT
+
+        db = DB(s.database)
+        (ROOT / "reports").mkdir(exist_ok=True)
+        text = stats.paper_report(s, db)
+        (ROOT / "reports" / "paper.md").write_text(text)
+        (ROOT / "reports" / "paper_trades.csv").write_text(stats.trades_csv(db))
+        print(text)
+        return 0
+    if args.cmd == "execution":
+        from .replay import execution_command
+
+        setup_logging(s)
+        return asyncio.run(execution_command(s))
     from . import backtest
 
     if args.cmd == "train":

@@ -99,9 +99,60 @@ class Signal:
         return asdict(self)
 
 
+def fill_fees(fills, rate: float, multiplier: float = 1.0) -> float:
+    """Taker fee for one order's fills [(contracts, price)], as Kalshi charges a direct member.
+
+    Each fill's model fee is rounded up to $0.000001, the balance is kept to $0.0001, and the rounding
+    overpayment is carried across the order's fills and rebated (docs.kalshi.com, Fee Rounding).
+    """
+    total = carry = 0.0
+    for contracts, price in fills:
+        trade_fee = math.ceil(rate * multiplier * contracts * price * (1 - price) * 1e6 - 1e-6) / 1e6
+        owed = contracts * price + trade_fee
+        rounding = math.ceil(owed * 1e4 - 1e-6) / 1e4 - owed
+        carry += rounding
+        rebate = min(math.floor(carry * 1e4 + 1e-6) / 1e4, trade_fee + rounding)
+        carry -= rebate
+        total += trade_fee + rounding - rebate
+    return round(total, 6)
+
+
 def taker_fee(contracts: float, price: float, rate: float, multiplier: float = 1.0) -> float:
-    """Rounded up to $0.0001, the balance precision for direct Kalshi members."""
-    return math.ceil(rate * multiplier * contracts * price * (1 - price) * 10_000 - 1e-7) / 10_000
+    return fill_fees([(contracts, price)], rate, multiplier)
+
+
+def entry_limit(s, p: float, ask: float, fee_rate: float) -> float:
+    """The most an entry may pay: chase the ask by up to ENTRY_CHASE, but only while the edge survives.
+
+    An immediate-or-cancel order fills at the resting prices, so a higher limit costs nothing when the
+    book has not moved.
+    """
+    step = 0.001 if ask < 0.10 or ask >= 0.90 else 0.01
+    top = min(ask + s.entry_chase, s.max_price)
+    limit = ask
+    while limit + step <= top + 1e-9:
+        higher = round(limit + step, 4)
+        if p - higher - fee_rate * higher * (1 - higher) < s.min_fill_edge:
+            break
+        limit = higher
+    return limit
+
+
+def settlement_probability(price: float, target: float, sigma_1m: float, seconds_left: float,
+                           realized: float | None = None) -> float:
+    """fair_probability, plus what is already known inside the final minute.
+
+    `realized` is the average of the prices seen since the final 60 seconds began; only the remaining
+    seconds are still random.
+    """
+    left = max(min(seconds_left, 60.0), 0.5)
+    if realized is None or seconds_left >= 60:
+        return fair_probability(price, target, sigma_1m, seconds_left)
+    needed = (60 * target - (60 - left) * realized) / left
+    if needed <= 0:
+        return 1.0
+    z = math.log(price / needed) / (sigma_1m * math.sqrt(left / 180))
+    return 0.5 * (1 + math.erf(z / math.sqrt(2)))
 
 
 def size_order(stake: float, price: float, rate: float, multiplier: float = 1.0) -> int:

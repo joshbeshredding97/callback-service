@@ -217,7 +217,7 @@ def test_paper_order_does_not_fill_past_limit():
     assert db.rows("SELECT status FROM trades")[0]["status"] == "unfilled"
 
 
-@pytest.mark.parametrize("side,wire_side,wire_price,entry", [("yes", "bid", "0.5300", 0.53), ("no", "ask", "0.4700", 0.53)])
+@pytest.mark.parametrize("side,wire_side,wire_price,entry", [("yes", "bid", "0.5400", 0.54), ("no", "ask", "0.4600", 0.54)])
 def test_live_order_wire_format_and_verified_fill(side, wire_side, wire_price, entry):
     s, db, fake, ex = make(True)
     assert asyncio.run(ex.execute("live", sig(side=side), time.time() + 60))["ok"]

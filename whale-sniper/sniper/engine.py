@@ -4,9 +4,12 @@ import json
 import logging
 import time
 from collections import deque
+from dataclasses import replace
 from pathlib import Path
+from statistics import median
 
 from . import gate, model, signals, stats
+from .anomaly import AnomalyDetector
 from .execution import Executor
 from .feeds import BrtiFeed, BtcFeed
 from .indicators import analyse
@@ -44,8 +47,13 @@ class Engine:
         self.price_source = None
         self.health: list[str] = []
         self.pending_checks: dict[str, tuple[float, float]] = {}  # ticker -> (open, close)
+        self.anomalies = AnomalyDetector(db, settings.whale_min_usd)
+        self.gaps: deque[float] = deque(maxlen=4)  # Coinbase minus BRTI, as a ratio, for recent windows
+        self.mismatches: list[str] = []
         self._v2_minutes: set = set()
         self._exit_at: dict[int, float] = {}
+        self._stop_seen: dict[int, float] = {}
+        self.settlement = None
         self.mode = "paper"  # live is never remembered across restarts
         self.auto_trade = db.get_state("auto_trade", True)
         self.market = None
@@ -111,6 +119,7 @@ class Engine:
         if new and new != old:
             log.info("new market %s", new)
             self.whales.reset(new)
+            self.anomalies.reset()
             self.mids.clear()
             self.book = self.signal = None
             self._last.pop("trades", None)
@@ -135,10 +144,11 @@ class Engine:
         ws = self.stream
         if ws and ws.connected and time.time() - ws.book.updated < 5:
             self.book = ws.book
-        elif self._due("book", 1 if self.client.signer else 2):  # gentler without a key
+        elif self._due("book", 1 if self.client.signer else 1.5):  # gentler without a key
             self.book = await self.client.orderbook(ticker)
         # REST tape is polled even with the socket up, to backfill anything missed
-        if self._due("trades", 10 if ws and ws.connected else 2 if self.client.signer else 4):
+        throttled = now - getattr(self.client, "throttled_at", 0) < 60
+        if self._due("trades", 10 if ws and ws.connected else 12 if throttled else 2 if self.client.signer else 5):
             opened = int(parse_ts(self.market["open_time"]))
             latest = max((t["ts"] for t in self.whales.trades), default=opened)
             for t in await self.client.trades(ticker, max(opened, int(latest) - 5)):
@@ -169,8 +179,13 @@ class Engine:
                 self.signal = self.signal_v2 = None
                 self.status = "Coinbase and Kalshi target disagree by over 0.5%"
                 return
+        for kind in self.anomalies.check(ticker, now, self.whales.trades, self.mids, self.book):
+            log.info("unusual activity: %s", kind)
         self.health = self.feed_problems()
         blockers = list(self.health)
+        pause = self.anomalies.pause_reason(now, self.s.anomaly_pause_seconds)
+        if pause:
+            blockers.append(pause)
         if self.market.get("status", "active") != "active":
             blockers.append("market is not active")
         old_mid = next((m for t, m in self.mids if now - t <= 60), None)
@@ -181,7 +196,10 @@ class Engine:
         self.signal = signals.evaluate(
             self.s, ticker=ticker, f=f, book=self.book, seconds_left=close_ts - now, volume=volume,
             fee_multiplier=self.fee_multiplier, model=self.model, extra_blockers=blockers)
-        features_v2 = self._evaluate_v2(ta, strike, now, open_ts, close_ts, bid, ask, blockers)
+        # v2 moves the target by the recent Coinbase-vs-BRTI gap (none needed when reading BRTI itself)
+        target_v2 = strike if brti or not self.gaps else strike * (1 + median(self.gaps))
+        features_v2 = self._evaluate_v2(ta, target_v2, now, open_ts, close_ts, bid, ask, blockers)
+        self._settlement_estimate(ta, target_v2, now, close_ts, brti)
         self.status = "running"
         if self._due("log_signal", 15):
             self._record_signal(now)
@@ -193,6 +211,26 @@ class Engine:
                              json.dumps(features_v2)))
         await self._manage_positions(now, close_ts)
         await self._enter(close_ts, open_ts, now)
+
+    def _settlement_estimate(self, ta, target, now, close_ts, brti) -> None:
+        """Chance of UP, counting the part of the final minute that is already known."""
+        realized = None
+        if now > close_ts - 60:
+            realized = self.brti.final_average if brti else self.btc.average_since(close_ts - 60)
+        self.settlement = {"p_up": signals.settlement_probability(
+            ta["price"], target, ta["sigma_1m"], close_ts - now, realized),
+            "target": target, "realized_average": realized, "gap_bps": 0 if brti or not self.gaps
+            else median(self.gaps) * 1e4, "windows": len(self.gaps)}
+
+    async def seed_gaps(self) -> None:
+        """Measure the Coinbase-vs-BRTI gap on the last few settled markets."""
+        data = await self.client.request("GET", "/markets", params={
+            "series_ticker": self.s.series_ticker, "status": "settled", "limit": 4})
+        for m in sorted(data.get("markets") or [], key=lambda m: parse_ts(m.get("close_time"))):
+            official = num(m.get("expiration_value"))
+            candle = self.btc.candles.get(int(parse_ts(m.get("close_time"))) - 60)
+            if official and candle:
+                self.gaps.append(candle.typical / official - 1)
 
     def feed_problems(self) -> list[str]:
         problems = self.btc.problems(self.s.max_feed_divergence)
@@ -234,6 +272,8 @@ class Engine:
 
     def _guard(self) -> list[str]:
         out = self.feed_problems()
+        if self.mode == "live" and self.mismatches:
+            out.append("positions differ from Kalshi: " + self.mismatches[0])
         if not self.book or time.time() - self.book.updated > 5:
             out.append("order book is stale")
         return out
@@ -248,42 +288,71 @@ class Engine:
         if self.signal and self.signal.tradable:
             orders.append((v1_mode, self.signal))
         key = (ticker, int((now - open_ts) // 60))
-        if self.signal_v2 and (now - open_ts) % 60 <= 8 and key not in self._v2_minutes:
+        if self.signal_v2 and (now - open_ts) % 60 <= 12 and key not in self._v2_minutes:
             self._v2_minutes.add(key)
             if self.signal_v2.tradable:
                 orders.append((v2_mode, self.signal_v2))
+        probe = self._probe(now - open_ts, close_ts - now)
+        if probe:
+            orders.append(("paper_probe", probe))
         for mode, signal in orders:
-            if self.db.rows("SELECT 1 FROM trades WHERE mode=? AND ticker=?", (mode, ticker)):
+            if self.db.rows("SELECT 1 FROM trades WHERE mode=? AND ticker=? AND status!='unfilled'",
+                            (mode, ticker)):
                 continue
-            # never order off an old price: re-read the book, and do not spend the one attempt if it moved
+            # never order off an old price: re-read the book, and do not spend an attempt if it has
+            # already moved past what this edge justifies
             if time.time() - self.book.updated > 0.5:
-                self.book = await self.client.orderbook(ticker)
+                self.book = await self.client.orderbook(ticker, attempts=2)
             ask = self.book.best_ask(signal.side)
-            if ask is None or ask > signal.ask + 1e-9:
+            rate = self.s.fee_rate * self.fee_multiplier
+            if ask is None or ask > signals.entry_limit(self.s, signal.confidence, signal.ask, rate) + 1e-9:
                 if signal is self.signal_v2:
                     self._v2_minutes.discard(key)  # try again while still inside this minute's window
                 continue
+            if ask != signal.ask:  # price the order, and its slippage, from what is offered now
+                signal = replace(signal, ask=ask, edge=signal.confidence - ask - rate * ask * (1 - ask),
+                                 contracts=signals.size_order(self.s.stake_usd, ask, self.s.fee_rate,
+                                                              self.fee_multiplier))
             result = await self.executor.execute(mode, signal, close_ts, self.fee_multiplier,
                                                  self.market.get("exchange_index"), guard=self._guard)
             if result["ok"]:
                 self._record_signal(now)
+                if result.get("status") == "unfilled" and mode == v2_mode:
+                    self._v2_minutes.discard(key)  # retry while still inside this minute's window
             elif self._due("refused " + mode, 30):
                 log.info("%s order not sent: %s", mode, result["reason"])
+
+    def _probe(self, elapsed: float, left: float):
+        """Execution sample, not a strategy: the model's side, any edge, when the book is tradable.
+        Its profit and loss is essentially the cost of trading."""
+        g = self.signal
+        if not self.s.execution_probe or not g or g.ask is None or self.health or elapsed < 180 or left < 180:
+            return None
+        bid = self.book.best_bid(g.side)
+        contracts = signals.size_order(self.s.stake_usd, g.ask, self.s.fee_rate, self.fee_multiplier)
+        if bid is None or g.ask - bid > self.s.max_spread + 1e-9 or not 0.10 <= g.ask <= 0.90 or not contracts:
+            return None
+        return replace(g, tradable=True, blockers=[], contracts=contracts, confidence=g.confidence)
 
     async def _manage_positions(self, now: float, close_ts: float) -> None:
         """Automatic exit rules. They only reduce risk, so they keep working during an emergency stop."""
         s = self.s
         for t in self.db.rows("SELECT * FROM trades WHERE status='open' AND ticker=?", (self.market["ticker"],)):
             bid = self.book.best_bid(t["side"])
-            if bid is None or now - self._exit_at.get(t["id"], 0) < 5:
+            if bid is None or now - self._exit_at.get(t["id"], 0) < 3:
                 continue
-            signal = self.signal if t["mode"] == "paper" else self.signal_v2
+            v2 = t["mode"] in ("paper_v2", "live")
+            signal = self.signal_v2 if v2 else self.signal
             p_side = signal and (signal.p_up if t["side"] == "yes" else 1 - signal.p_up)
-            rule = (self.strategy_v2 or {}).get("config", {}).get("exit") if t["mode"] != "paper" else None
+            rule = (self.strategy_v2 or {}).get("config", {}).get("exit") if v2 else None
             stop, take = (0.5 if rule == "stop50" else s.exit_stop_loss_pct,
                           0.90 if rule == "take90" else s.exit_take_profit)
             reason = None
-            if stop and bid <= t["entry_price"] * (1 - stop):
+            stopped = bool(stop) and bid <= t["entry_price"] * (1 - stop)
+            if not stopped:
+                self._stop_seen.pop(t["id"], None)
+            # a stop needs the bid to stay down for 2s, so one flickering quote cannot trigger it
+            if stopped and now - self._stop_seen.setdefault(t["id"], now) >= 2:
                 reason = "stop loss"
             elif take and bid >= take:
                 reason = "take profit"
@@ -307,6 +376,7 @@ class Engine:
                 self.db.execute("UPDATE snapshots SET result=? WHERE ticker=?", (result, ticker))
                 if a and b:
                     estimate = b.typical * num(market.get("floor_strike")) / a.typical
+                    self.gaps.append(b.typical / official - 1)
                     self.db.execute("INSERT OR REPLACE INTO price_checks VALUES(?,?,?,?,?,?,?)",
                                     (ticker, close_ts, official, b.typical, estimate,
                                      (estimate / official - 1) * 1e4,
@@ -342,6 +412,10 @@ class Engine:
 
     async def _settlement_pass(self) -> None:
         await self.executor.reconcile()
+        if not self.gaps and self.btc.candles:
+            await self.seed_gaps()
+        if self.client.signer and self._due("positions", 30):
+            self.mismatches = await self.executor.position_mismatches()
         await self.executor.settle()
         await self.check_prices()
 
@@ -390,6 +464,9 @@ class Engine:
                            "SELECT COUNT(*) AS n, AVG(ABS(error_bps)) AS mean_abs_bps, "
                            "SUM(wrong_winner) AS wrong FROM price_checks")[0]},
             "live_locked": gate.live_blockers(self.db),
+            "settlement": self.settlement, "mismatches": self.mismatches,
+            "anomalies": list(self.anomalies.recent),
+            "execution": stats.execution(self.db),
             "whale": {**self.whales.summary(now), "follow_through": self.whales.follow_through(),
                       "recent": self.db.rows("SELECT * FROM whale_trades ORDER BY ts DESC LIMIT 12")},
             "risk": {"daily_pnl": self.risk.daily_pnl(mode), "daily_limit": self.s.daily_max_loss_usd,

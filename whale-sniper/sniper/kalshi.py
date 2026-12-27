@@ -111,11 +111,14 @@ class KalshiClient:
         self.base_url = base_url.rstrip("/")
         self.trade_url = (trade_url or base_url).rstrip("/")
         self.signer = signer
+        self.throttled_at = 0.0  # last HTTP 429, so optional polling can back off
         self.http = http or httpx.AsyncClient(timeout=8.0)
 
-    async def request(self, method: str, path: str, *, params=None, body=None, auth=False):
+    async def request(self, method: str, path: str, *, params=None, body=None, auth=False,
+                      attempts: int | None = None):
         url = (self.base_url if method == "GET" else self.trade_url) + path
-        for attempt in range(self.attempts):
+        attempts = attempts or self.attempts
+        for attempt in range(attempts):
             if auth and not self.signer:
                 raise KalshiError(401, "API credentials are not configured")
             # reads are signed too when possible: unauthenticated rate limits are much tighter
@@ -124,11 +127,13 @@ class KalshiClient:
                 r = await self.http.request(method, url, params=params, json=body, headers=headers)
             except httpx.TransportError:
                 # Only reads are retried. A retried order could be a duplicate order.
-                if method != "GET" or attempt == self.attempts - 1:
+                if method != "GET" or attempt == attempts - 1:
                     raise
                 await asyncio.sleep(min(0.5 * 2 ** attempt, 4))
                 continue
-            if r.status_code in (429, 500, 502, 503, 504) and method == "GET" and attempt < self.attempts - 1:
+            if r.status_code == 429:
+                self.throttled_at = time.time()
+            if r.status_code in (429, 500, 502, 503, 504) and method == "GET" and attempt < attempts - 1:
                 await asyncio.sleep(min(0.5 * 2 ** attempt, 4))
                 continue
             if r.status_code >= 400:
@@ -159,8 +164,8 @@ class KalshiClient:
     async def series(self, series: str) -> dict:
         return (await self.request("GET", f"/series/{series}"))["series"]
 
-    async def orderbook(self, ticker: str) -> OrderBook:
-        data = await self.request("GET", f"/markets/{ticker}/orderbook")
+    async def orderbook(self, ticker: str, attempts: int | None = None) -> OrderBook:
+        data = await self.request("GET", f"/markets/{ticker}/orderbook", attempts=attempts)
         fp = data.get("orderbook_fp") or {}
         book = OrderBook()
         book.load(fp.get("yes_dollars"), fp.get("no_dollars"))
@@ -185,6 +190,13 @@ class KalshiClient:
         if exchange_index is not None and breakdown:
             return sum(num(b.get("balance")) for b in breakdown if b.get("exchange_index") == exchange_index)
         return num(data["balance_dollars"]) if data.get("balance_dollars") else num(data.get("balance")) / 100
+
+    async def positions(self) -> dict[str, float]:
+        """Every unsettled market position: ticker -> contracts (negative means NO)."""
+        data = await self.request("GET", "/portfolio/positions",
+                                  params={"count_filter": "position", "limit": 1000}, auth=True)
+        return {p["ticker"]: num(p.get("position_fp")) for p in data.get("market_positions") or []
+                if num(p.get("position_fp"))}
 
     async def position(self, ticker: str) -> float:
         data = await self.request("GET", "/portfolio/positions", params={"ticker": ticker}, auth=True)

@@ -54,6 +54,8 @@ class RiskManager:
             out.append("emergency stop is on")
         if cost > self.s.stake_usd + 1e-9:
             out.append("order exceeds fixed stake")
+        if mode != "live" and not self.s.paper_risk_limits:
+            return out  # data-collection run; real money is always limited
         if self.consecutive_losses(mode) >= self.s.max_consecutive_losses:
             out.append(f"paused after {self.s.max_consecutive_losses} consecutive losses")
         at_risk = -self.daily_pnl(mode) + self.open_exposure(mode) + cost

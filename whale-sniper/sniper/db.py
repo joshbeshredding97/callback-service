@@ -14,6 +14,12 @@ CREATE TABLE IF NOT EXISTS trades(
   confidence REAL, edge REAL, close_ts REAL, result TEXT, pnl REAL,
   created_at REAL NOT NULL, settled_at REAL, note TEXT DEFAULT '',
   UNIQUE(mode, ticker));  -- one entry attempt per market: no duplicates, no averaging down
+-- every order attempt, entry or exit, filled or not: the execution-quality record
+CREATE TABLE IF NOT EXISTS orders(
+  id INTEGER PRIMARY KEY, ts REAL, mode TEXT, ticker TEXT, trade_id INTEGER, kind TEXT, side TEXT,
+  signal_price REAL, limit_price REAL, requested REAL, filled REAL, price REAL, status TEXT,
+  latency_ms REAL, reason TEXT);
+CREATE TABLE IF NOT EXISTS anomalies(id INTEGER PRIMARY KEY, ts REAL, ticker TEXT, kind TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS signals(
   id INTEGER PRIMARY KEY, ts REAL, ticker TEXT, direction TEXT, confidence REAL,
   p_up REAL, edge REAL, tradable INTEGER, reason TEXT, features TEXT);
@@ -50,8 +56,11 @@ class DB:
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.executescript(SCHEMA)
         columns = {r[1] for r in self.conn.execute("PRAGMA table_info(trades)")}
-        if "entry_seconds_left" not in columns:  # upgrade a database from the first version
-            self.conn.execute("ALTER TABLE trades ADD COLUMN entry_seconds_left REAL")
+        # upgrade a database from an earlier version
+        for name, kind in (("entry_seconds_left", "REAL"), ("attempts", "INTEGER DEFAULT 1"),
+                           ("attempted_at", "REAL")):
+            if name not in columns:
+                self.conn.execute(f"ALTER TABLE trades ADD COLUMN {name} {kind}")
 
     def execute(self, sql: str, args=()):
         return self.conn.execute(sql, args)
@@ -65,6 +74,10 @@ class DB:
                               "COALESCE(SUM(fees),0) FROM exits WHERE trade_id=? AND status='filled'",
                               (trade_id,)).fetchone()
         return r[0], r[1], r[2]
+
+    def log_order(self, **o) -> None:
+        o.setdefault("ts", time.time())
+        self.execute(f"INSERT INTO orders({','.join(o)}) VALUES({','.join('?' * len(o))})", tuple(o.values()))
 
     def get_state(self, key: str, default=None):
         row = self.conn.execute("SELECT value FROM state WHERE key=?", (key,)).fetchone()

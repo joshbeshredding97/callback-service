@@ -60,6 +60,9 @@ ul{margin:6px 0;padding-left:18px}
   <section class="card"><h2>Performance</h2><div id="perf"></div><canvas id="curve"></canvas></section>
   <section class="card"><h2>Upgraded signal (v2, paper)</h2><div id="dir2" class="big">–</div><div id="signal2"></div></section>
   <section class="card"><h2>Price health</h2><div id="health"></div></section>
+  <section class="card"><h2>Settlement estimate</h2><div id="settle"></div></section>
+  <section class="card"><h2>Unusual activity</h2><div id="anomalies"></div></section>
+  <section class="card wide"><h2>Order execution (every attempt)</h2><div class="scroll"><table id="execution"></table></div></section>
   <section class="card wide"><h2>Existing (v1) against upgraded (v2), live paper</h2><div class="scroll"><table id="compare"></table></div>
     <div class="scroll"><table id="bytime"></table></div><div class="scroll"><table id="bystrength"></table></div>
     <p id="locked" class="warn"></p></section>
@@ -140,6 +143,14 @@ function render(s){
     ['Decision',g2.tradable?'QUALIFIES':'NO TRADE',g2.tradable?'up':'dim']]:[['Status',s.strategy_v2?s.status:'no model: run research']]);
   if(g2&&g2.blockers.length){const u=el('ul',undefined,'dim');g2.blockers.forEach(b=>u.append(el('li',b)));$('signal2').append(u)}
   const h=s.prices, c=h.checks;
+  const se=s.settlement;
+  rows('settle',se?[['Chance of UP',pct(se.p_up)],['Target used',usd(se.target)],['Price gap to BRTI',se.gap_bps.toFixed(2)+' bp over '+se.windows],
+    ['Final-minute average so far',se.realized_average?usd(se.realized_average):'not yet']]:[['Status',s.status]]);
+  rows('anomalies',[...s.mismatches.map(x=>['Position mismatch',x,'down']),
+    ...(s.anomalies.length?s.anomalies.slice(0,8).map(a=>[time(a.ts)+' '+a.kind,a.detail,'warn']):[['Recent','none']])]);
+  table('execution',['Book','Kind','Attempts','Filled','Partial','Missed','Other','Avg slippage','Avg latency'],
+    s.execution.map(x=>[x.mode,x.kind,x.attempts,x.filled,x.partial,x.unfilled,x.other,
+      x.avg_slippage==null?'–':(x.avg_slippage*100).toFixed(2)+'¢',Math.round(x.avg_latency_ms)+' ms']));
   rows('health',[['Price used',h.source||'–'],['BRTI (settlement index)',h.brti?usd(h.brti):'needs API key',h.brti?'':'warn'],
     ['Feed problems',h.problems.length?h.problems.join('; '):'none',h.problems.length?'down':'up'],
     ['Markets checked against BRTI',c.n],['Mean estimate error',c.n?c.mean_abs_bps.toFixed(2)+' bp':'–'],

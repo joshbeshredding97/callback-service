@@ -51,7 +51,14 @@ class Settings:
     min_market_volume: float = 100
     min_seconds_left: int = 90
     max_seconds_left: int = 780
-    max_slippage: float = 0.01
+    max_slippage: float = 0.01          # exits: how far below the bid the first sale attempt may go
+    entry_chase: float = 0.02           # entries: how far above the seen ask the limit may go
+    min_fill_edge: float = 0.01         # ...while the edge after fees stays at least this
+    max_entry_attempts: int = 3         # per market, only after a confirmed zero fill
+    retry_seconds: float = 3.0
+    paper_risk_limits: bool = True      # false only for data-collection runs; live always enforces them
+    execution_probe: bool = False       # extra paper book that enters most markets, to measure fills and costs
+    anomaly_pause_seconds: int = 20     # no new entries this long after a price or spread shock
     paper_latency_ms: int = 750
     fee_rate: float = 0.07
     whale_min_usd: float = 500
@@ -61,8 +68,8 @@ class Settings:
     binance_ws: str = "wss://stream.binance.us:9443"
     max_feed_divergence: float = 0.003
     # early exits for open positions; 0 turns a rule off
-    exit_stop_loss_pct: float = 0.0     # e.g. 0.5 sells if the bid falls to half the entry price
-    exit_take_profit: float = 0.0       # e.g. 0.90 sells when the bid reaches 90c
+    exit_stop_loss_pct: float = 0.6     # sell if the bid falls this far below entry (0.6 = keeps 40%)
+    exit_take_profit: float = 0.95      # sell when the bid reaches this price
     exit_before_close: int = 0          # sell this many seconds before close
     exit_flip_below: float = 0.0        # e.g. 0.4 sells if the model's chance for our side drops below it
     require_brti_for_live: bool = True

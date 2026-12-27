@@ -1,15 +1,15 @@
 {
  "weights": {
-  "intercept": -0.045662267063492794,
-  "contract_price": 0.07444669364332777,
-  "contract_momentum": -0.020866894193679073,
-  "vol_model": 0.3937155661458837,
-  "momentum": 0.034090127206870005,
-  "ema": -0.4016537534403839,
-  "rsi": 0.22226671486304123,
-  "volume": -0.05347389637581299,
-  "volatility": 0.0335700177482708,
-  "time": -0.026624484148122143
+  "intercept": -0.05528961653611008,
+  "contract_price": 0.08861413183048786,
+  "contract_momentum": -0.014480904215368736,
+  "vol_model": 0.5776359859544882,
+  "momentum": 0.017174828678059573,
+  "ema": -0.42636665827260983,
+  "rsi": 0.2179608026969825,
+  "volume": -0.08500042290105418,
+  "volatility": 0.07282356823608871,
+  "time": -0.03386198536639551
  },
  "config": {
   "features": "all",
@@ -19,12 +19,12 @@
    13
   ],
   "band": [
-   0.1,
-   0.9
+   0.25,
+   0.75
   ],
-  "exit": "hold"
+  "exit": "stop50"
  },
  "fitted_to": 1798355700,
- "passed_validation": false,
+ "passed_validation": true,
  "backtest_improved": false
 }

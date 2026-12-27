@@ -7,9 +7,10 @@ then; a model or setting applied to a test week was fitted only on earlier days.
 import json
 import math
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import datetime
 from itertools import product
+from statistics import median
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -44,13 +45,26 @@ def load_markets(db) -> list[dict]:
     return [m for m in markets.values() if m["quotes"]]
 
 
-def build_rows(markets: list[dict], candles: dict) -> list[dict]:
-    """One row per (market, decision minute)."""
+def build_rows(markets: list[dict], candles: dict, gap_windows: int | None = 4) -> list[dict]:
+    """One row per (market, decision minute).
+
+    gap_windows is how v2 estimates the Coinbase-vs-BRTI gap: the median of that many settled
+    windows (the bot uses 4), 0 for the gap at this market's open, None for no correction."""
     rows = []
+    gaps: deque = deque(maxlen=gap_windows or 1)  # Coinbase minus BRTI on the last settled windows, as the bot knows it
+    last_close = None
     for m in markets:
+        if last_close and last_close[0] <= m["open_ts"]:
+            gaps.append(last_close[1])
+        closing, official = candles.get(m["open_ts"] + 840), m.get("expiration_value")
+        if closing and official:
+            last_close = (m["open_ts"] + 900, closing.typical / official - 1)
+        target = m["strike"] * (1 + median(gaps)) if gaps and gap_windows else m["strike"]
         before = candles.get(m["open_ts"] - 60)
         if not before:
             continue
+        if gap_windows == 0:
+            target = before.typical
         for k in MINUTES:
             q = m["quotes"].get(k)
             ta = q and backtest.snapshot_at(candles, m["open_ts"] + k * 60)
@@ -65,8 +79,8 @@ def build_rows(markets: list[dict], candles: dict) -> list[dict]:
                 "ticker": m["ticker"], "open_ts": m["open_ts"], "minute": k, "bid": bid, "ask": ask,
                 "up": int(m["result"] == "yes"),
                 "p1": signals.probability_up(f1),
-                # v2 compares Coinbase with Kalshi's target directly: smaller error than the open-gap fix
-                "f": model.features(ta, m["strike"], left, (bid + ask) / 2,
+                # v2: Kalshi's target moved by the recent Coinbase-vs-BRTI gap, the smallest price error
+                "f": model.features(ta, target, left, (bid + ask) / 2,
                                     (prior[0] + prior[1]) / 2 if prior else None),
             })
     return rows
@@ -459,13 +473,38 @@ async def research_command(s, train_days: int = 25, test_days: int = 7) -> int:
     result["slippage_test"] = [{"slippage_cents": c, "v1": fixed(lambda r: choose_v1(s, r), (2, 13),
                                                                  slippage=c / 100)} for c in (0, 1, 2)]
 
+    print("robustness to the price estimator...")
+    result["robustness"] = robustness(s, markets, candles, train_days, test_days)
     result["verdict"] = verdict(s, trades, rng)
+    result["verdict"]["robust"] = all(r["net"] > 0 and r["net_60s_late"] > 0 for r in result["robustness"])
+    result["verdict"]["improved"] = result["verdict"]["improved"] and result["verdict"]["robust"]
     REPORTS.mkdir(exist_ok=True)
     (REPORTS / "backtest.json").write_text(json.dumps(result, indent=1))
     (REPORTS / "backtest.md").write_text(render(result))
     save_strategy(s, markets, grouped, rows, last, result["verdict"])
     print(render(result))
     return 0
+
+
+ESTIMATORS = {"no correction": None, "gap at market open": 0, "median gap of last 1": 1,
+              "median gap of last 2": 2, "median gap of last 4 (used by v2)": 4, "median gap of last 8": 8,
+              "median gap of last 16": 16}
+
+
+def robustness(s, markets, candles, train_days: int, test_days: int) -> list[dict]:
+    """The same walk-forward under equally reasonable price estimators. A real edge should not care."""
+    out = []
+    for name, windows in ESTIMATORS.items():
+        rows = build_rows(markets, candles, windows)
+        grouped = defaultdict(dict)
+        for r in rows:
+            grouped[r["ticker"]][r["minute"]] = r
+        trades, _ = walk_forward(s, markets, grouped, rows, folds(rows, train_days, test_days), log=lambda *_: None)
+        limited = backtest.apply_risk_limits(s, trades["v2"])
+        out.append({"estimator": name, "trades": len(limited), "net": sum(t["pnl"] for t in limited),
+                    "net_60s_late": sum(t["pnl"] for t in backtest.apply_risk_limits(s, trades["v2_delay60"]))})
+        print(f"robustness {name}: {out[-1]['net']:.2f}")
+    return out
 
 
 def verdict(s, trades, rng) -> dict:
@@ -515,6 +554,11 @@ def render(r) -> str:
     out.append(f"**Verdict: {'improvement demonstrated' if v['improved'] else 'NO improvement demonstrated'}.** "
                f"v2 minus v1 total {money(v['v2_minus_v1_total'])}; 95% range per day "
                f"{money(v['v2_minus_v1_daily_ci'][0])} to {money(v['v2_minus_v1_daily_ci'][1])}.\n")
+    out.append("## Robustness of v2\n\nSame data and method, different (equally reasonable) estimates of the "
+               "Coinbase-to-BRTI gap. If the sign flips, the result is luck, not an edge.\n")
+    out.append(table(["price estimate", "v2 trades", "v2 net", "v2 net, 60s late"],
+                     [[x["estimator"], x["trades"], money(x["net"]), money(x["net_60s_late"])]
+                      for x in r.get("robustness", [])]))
     for label, key in (("With risk limits", "with_risk_limits"), ("Without risk limits", "without_risk_limits")):
         body = []
         for k, n in names.items():

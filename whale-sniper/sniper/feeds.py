@@ -31,6 +31,7 @@ class BtcFeed:
         self.prices: dict[str, tuple[float, float, float]] = {}  # source -> (price, local time, exchange time)
         self.jump_until = 0.0
         self.candles_at = 0.0
+        self.seconds: dict[int, float] = {}  # last Coinbase price of each recent second
         self.ws_up = {"coinbase": False, "binance": False}
 
     def price(self, source: str = "coinbase", max_age: float = 5.0) -> float | None:
@@ -72,6 +73,18 @@ class BtcFeed:
         c = self.candles.get(int(ts) - 60)
         return c.typical if c else None
 
+    def average_since(self, start: float) -> float | None:
+        """Time average of the price since `start`, filling quiet seconds with the last price.
+        None unless we have been watching since then."""
+        now, last, out = time.time(), None, []
+        for second in range(int(start) - 10, int(now) + 1):
+            last = self.seconds.get(second, last)
+            if second >= int(start):
+                if last is None:
+                    return None
+                out.append(last)
+        return sum(out) / len(out) if out else None
+
     def add_tick(self, source: str, price: float, exchange_ts: float = 0.0) -> None:
         now = time.time()
         stamp = exchange_ts or now
@@ -83,6 +96,9 @@ class BtcFeed:
         self.prices[source] = (price, now, stamp)
         if source != "coinbase":
             return
+        self.seconds[int(now)] = price
+        for k in [k for k in self.seconds if k < now - 120]:
+            del self.seconds[k]
         minute = int(time.time() // 60 * 60)
         c = self.candles.get(minute)
         if c:
