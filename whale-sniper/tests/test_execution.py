@@ -190,3 +190,19 @@ def test_probe_book_and_paper_report():
     with pytest.raises(ValueError):
         engine.set_mode("live", "ENABLE LIVE TRADING")
     assert engine.mode == "paper"
+
+
+def test_archived_markets_use_the_historical_trades_endpoint():
+    db = sqlite3.connect(":memory:")
+    store = replay.Prints(db)
+    db.execute("INSERT INTO markets VALUES('OLD',0,900,1,1,'yes',1,1)")
+    seen = []
+
+    class Client:
+        async def request(self, method, path, **kw):
+            seen.append(path)
+            return {"trades": []}
+
+    store.client = Client()
+    asyncio.run(store.fetch([("OLD", 60), ("NEW", 60)], pace=0))
+    assert sorted(seen) == ["/historical/trades", "/markets/trades"]

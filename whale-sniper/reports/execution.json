@@ -404,7 +404,672 @@
   ]
  },
  "test": {
-  "markets": 3324
+  "markets": 3324,
+  "results": [
+   {
+    "variant": "old execution (ask+1c, one try, hold)",
+    "strategy": "v1",
+    "all": {
+     "attempts": 1150,
+     "filled": 963,
+     "partial": 3,
+     "unfilled": 181,
+     "no_prints": 0,
+     "rejected": 3,
+     "fill_rate": 0.84,
+     "avg_slippage_cents": -0.7722435834237074,
+     "trades": 966,
+     "wins": 682,
+     "losses": 284,
+     "win_rate": 0.7060041407867494,
+     "net_pnl": 51.9165,
+     "max_drawdown": 101.5049,
+     "avg_win": 1.9551734604105573,
+     "avg_loss": -4.512365492957747,
+     "fees": 94.49,
+     "mean_pnl_ci": [
+      -0.14698790727140862,
+      0.25340804670059885
+     ]
+    },
+    "limited": {
+     "attempts": 1150,
+     "filled": 963,
+     "partial": 3,
+     "unfilled": 181,
+     "no_prints": 0,
+     "rejected": 3,
+     "fill_rate": 0.84,
+     "avg_slippage_cents": -0.7722435834237074,
+     "trades": 586,
+     "wins": 411,
+     "losses": 175,
+     "win_rate": 0.7013651877133106,
+     "net_pnl": 14.4655,
+     "max_drawdown": 76.3982,
+     "avg_win": 1.9486311435523114,
+     "avg_loss": -4.4938394285714285,
+     "fees": 57.1,
+     "mean_pnl_ci": [
+      -0.2515546632615802,
+      0.2659607257668092
+     ]
+    }
+   },
+   {
+    "variant": "old execution (ask+1c, one try, hold)",
+    "strategy": "v2",
+    "all": {
+     "attempts": 222,
+     "filled": 178,
+     "partial": 1,
+     "unfilled": 41,
+     "no_prints": 0,
+     "rejected": 2,
+     "fill_rate": 0.8063063063063063,
+     "avg_slippage_cents": -0.8783253524873629,
+     "trades": 179,
+     "wins": 116,
+     "losses": 63,
+     "win_rate": 0.6480446927374302,
+     "net_pnl": 130.0685,
+     "max_drawdown": 42.1623,
+     "avg_win": 3.5786060344827586,
+     "avg_loss": -4.5246,
+     "fees": 24.04,
+     "mean_pnl_ci": [
+      0.11112269176136355,
+      1.367382729090445
+     ]
+    },
+    "limited": {
+     "attempts": 222,
+     "filled": 178,
+     "partial": 1,
+     "unfilled": 41,
+     "no_prints": 0,
+     "rejected": 2,
+     "fill_rate": 0.8063063063063063,
+     "avg_slippage_cents": -0.8783253524873629,
+     "trades": 174,
+     "wins": 114,
+     "losses": 60,
+     "win_rate": 0.6551724137931034,
+     "net_pnl": 131.5276,
+     "max_drawdown": 40.3556,
+     "avg_win": 3.532859649122807,
+     "avg_loss": -4.520306666666667,
+     "fees": 23.0,
+     "mean_pnl_ci": [
+      0.1512268448380158,
+      1.4234574857935773
+     ]
+    }
+   },
+   {
+    "variant": "new entries, hold to settlement",
+    "strategy": "v1",
+    "all": {
+     "attempts": 1416,
+     "filled": 1084,
+     "partial": 3,
+     "unfilled": 325,
+     "no_prints": 0,
+     "rejected": 4,
+     "fill_rate": 0.7676553672316384,
+     "avg_slippage_cents": -0.7218144448825219,
+     "trades": 1087,
+     "wins": 768,
+     "losses": 319,
+     "win_rate": 0.7065317387304508,
+     "net_pnl": 54.1182,
+     "max_drawdown": 101.7968,
+     "avg_win": 1.9462701822916666,
+     "avg_loss": -4.516041692789969,
+     "fees": 105.98,
+     "mean_pnl_ci": [
+      -0.1417050526982395,
+      0.23937334824670595
+     ]
+    },
+    "limited": {
+     "attempts": 1416,
+     "filled": 1084,
+     "partial": 3,
+     "unfilled": 325,
+     "no_prints": 0,
+     "rejected": 4,
+     "fill_rate": 0.7676553672316384,
+     "avg_slippage_cents": -0.7218144448825219,
+     "trades": 608,
+     "wins": 428,
+     "losses": 180,
+     "win_rate": 0.7039473684210527,
+     "net_pnl": 23.0078,
+     "max_drawdown": 67.5847,
+     "avg_win": 1.946052336448598,
+     "avg_loss": -4.499458888888889,
+     "fees": 59.19,
+     "mean_pnl_ci": [
+      -0.25526775593891404,
+      0.28469270087976534
+     ]
+    }
+   },
+   {
+    "variant": "new entries, hold to settlement",
+    "strategy": "v2",
+    "all": {
+     "attempts": 290,
+     "filled": 200,
+     "partial": 1,
+     "unfilled": 87,
+     "no_prints": 0,
+     "rejected": 2,
+     "fill_rate": 0.6931034482758621,
+     "avg_slippage_cents": -0.9975420516465286,
+     "trades": 201,
+     "wins": 132,
+     "losses": 69,
+     "win_rate": 0.6567164179104478,
+     "net_pnl": 200.062,
+     "max_drawdown": 34.3459,
+     "avg_win": 3.873157575757576,
+     "avg_loss": -4.510069565217391,
+     "fees": 27.56,
+     "mean_pnl_ci": [
+      0.4192775006706008,
+      1.6595233811724506
+     ]
+    },
+    "limited": {
+     "attempts": 290,
+     "filled": 200,
+     "partial": 1,
+     "unfilled": 87,
+     "no_prints": 0,
+     "rejected": 2,
+     "fill_rate": 0.6931034482758621,
+     "avg_slippage_cents": -0.9975420516465286,
+     "trades": 190,
+     "wins": 127,
+     "losses": 63,
+     "win_rate": 0.6684210526315789,
+     "net_pnl": 203.0379,
+     "max_drawdown": 35.4956,
+     "avg_win": 3.8346826771653544,
+     "avg_loss": -4.507409523809524,
+     "fees": 25.47,
+     "mean_pnl_ci": [
+      0.45857200457386094,
+      1.724407800638604
+     ]
+    }
+   },
+   {
+    "variant": "new entries with stop-loss and take-profit",
+    "strategy": "v1",
+    "all": {
+     "attempts": 1416,
+     "filled": 1084,
+     "partial": 3,
+     "unfilled": 325,
+     "no_prints": 0,
+     "rejected": 4,
+     "fill_rate": 0.7676553672316384,
+     "avg_slippage_cents": -0.7218144448825219,
+     "trades": 1087,
+     "wins": 748,
+     "losses": 339,
+     "win_rate": 0.6881324747010119,
+     "net_pnl": -67.6184,
+     "max_drawdown": 128.0332,
+     "avg_win": 1.788141577540107,
+     "avg_loss": -4.144980235988201,
+     "fees": 121.45,
+     "mean_pnl_ci": [
+      -0.24450927215830792,
+      0.11696029233870955
+     ]
+    },
+    "limited": {
+     "attempts": 1416,
+     "filled": 1084,
+     "partial": 3,
+     "unfilled": 325,
+     "no_prints": 0,
+     "rejected": 4,
+     "fill_rate": 0.7676553672316384,
+     "avg_slippage_cents": -0.7218144448825219,
+     "trades": 707,
+     "wins": 491,
+     "losses": 216,
+     "win_rate": 0.6944837340876945,
+     "net_pnl": -11.4266,
+     "max_drawdown": 64.9374,
+     "avg_win": 1.7891627291242362,
+     "avg_loss": -4.11993287037037,
+     "fees": 78.48,
+     "mean_pnl_ci": [
+      -0.24199514860393226,
+      0.18972352714140459
+     ]
+    }
+   },
+   {
+    "variant": "new entries with stop-loss and take-profit",
+    "strategy": "v2",
+    "all": {
+     "attempts": 290,
+     "filled": 200,
+     "partial": 1,
+     "unfilled": 87,
+     "no_prints": 0,
+     "rejected": 2,
+     "fill_rate": 0.6931034482758621,
+     "avg_slippage_cents": -0.9975420516465286,
+     "trades": 201,
+     "wins": 133,
+     "losses": 68,
+     "win_rate": 0.6616915422885572,
+     "net_pnl": 211.2173,
+     "max_drawdown": 37.5443,
+     "avg_win": 3.71236015037594,
+     "avg_loss": -4.154802941176471,
+     "fees": 30.52,
+     "mean_pnl_ci": [
+      0.4282857289834129,
+      1.691744115700018
+     ]
+    },
+    "limited": {
+     "attempts": 290,
+     "filled": 200,
+     "partial": 1,
+     "unfilled": 87,
+     "no_prints": 0,
+     "rejected": 2,
+     "fill_rate": 0.6931034482758621,
+     "avg_slippage_cents": -0.9975420516465286,
+     "trades": 189,
+     "wins": 128,
+     "losses": 61,
+     "win_rate": 0.6772486772486772,
+     "net_pnl": 217.8839,
+     "max_drawdown": 34.3771,
+     "avg_win": 3.6712710937499997,
+     "avg_loss": -4.131783606557377,
+     "fees": 28.09,
+     "mean_pnl_ci": [
+      0.5360412553831303,
+      1.882140354631304
+     ]
+    }
+   },
+   {
+    "variant": "new, 2s latency",
+    "strategy": "v1",
+    "all": {
+     "attempts": 1536,
+     "filled": 1046,
+     "partial": 2,
+     "unfilled": 484,
+     "no_prints": 0,
+     "rejected": 4,
+     "fill_rate": 0.6822916666666666,
+     "avg_slippage_cents": -1.2183144145930402,
+     "trades": 1048,
+     "wins": 717,
+     "losses": 331,
+     "win_rate": 0.6841603053435115,
+     "net_pnl": -60.6396,
+     "max_drawdown": 111.2044,
+     "avg_win": 1.8174167364016736,
+     "avg_loss": -4.120022356495468,
+     "fees": 116.47,
+     "mean_pnl_ci": [
+      -0.23580835669944128,
+      0.12829936287506413
+     ]
+    },
+    "limited": {
+     "attempts": 1536,
+     "filled": 1046,
+     "partial": 2,
+     "unfilled": 484,
+     "no_prints": 0,
+     "rejected": 4,
+     "fill_rate": 0.6822916666666666,
+     "avg_slippage_cents": -1.2183144145930402,
+     "trades": 672,
+     "wins": 466,
+     "losses": 206,
+     "win_rate": 0.6934523809523809,
+     "net_pnl": 1.1811,
+     "max_drawdown": 64.912,
+     "avg_win": 1.8065742489270384,
+     "avg_loss": -4.080983009708738,
+     "fees": 74.11,
+     "mean_pnl_ci": [
+      -0.22923456209546933,
+      0.20314845142965812
+     ]
+    }
+   },
+   {
+    "variant": "new, 2s latency",
+    "strategy": "v2",
+    "all": {
+     "attempts": 314,
+     "filled": 188,
+     "partial": 0,
+     "unfilled": 124,
+     "no_prints": 0,
+     "rejected": 2,
+     "fill_rate": 0.5987261146496815,
+     "avg_slippage_cents": -1.3486230081974755,
+     "trades": 188,
+     "wins": 122,
+     "losses": 66,
+     "win_rate": 0.648936170212766,
+     "net_pnl": 166.1899,
+     "max_drawdown": 40.3122,
+     "avg_win": 3.6197721311475406,
+     "avg_loss": -4.173065151515152,
+     "fees": 28.0,
+     "mean_pnl_ci": [
+      0.19240291110359958,
+      1.566666207983193
+     ]
+    },
+    "limited": {
+     "attempts": 314,
+     "filled": 188,
+     "partial": 0,
+     "unfilled": 124,
+     "no_prints": 0,
+     "rejected": 2,
+     "fill_rate": 0.5987261146496815,
+     "avg_slippage_cents": -1.3486230081974755,
+     "trades": 181,
+     "wins": 120,
+     "losses": 61,
+     "win_rate": 0.6629834254143646,
+     "net_pnl": 175.6909,
+     "max_drawdown": 33.9828,
+     "avg_win": 3.574410833333333,
+     "avg_loss": -4.1514491803278695,
+     "fees": 26.62,
+     "mean_pnl_ci": [
+      0.30926377387978543,
+      1.6822926646810328
+     ]
+    }
+   }
+  ],
+  "breakdowns": {
+   "v1": {
+    "entry_minute": [
+     {
+      "bucket": 2,
+      "trades": 416,
+      "win_rate": 0.6875,
+      "net": -39.32380000000005,
+      "avg": -0.0945283653846155
+     },
+     {
+      "bucket": 3,
+      "trades": 190,
+      "win_rate": 0.6684210526315789,
+      "net": -23.191800000000026,
+      "avg": -0.12206210526315803
+     },
+     {
+      "bucket": 4,
+      "trades": 116,
+      "win_rate": 0.6896551724137931,
+      "net": -14.16350000000001,
+      "avg": -0.12209913793103457
+     },
+     {
+      "bucket": 5,
+      "trades": 76,
+      "win_rate": 0.7368421052631579,
+      "net": 9.678899999999992,
+      "avg": 0.12735394736842096
+     },
+     {
+      "bucket": 6,
+      "trades": 73,
+      "win_rate": 0.7534246575342466,
+      "net": 0.5406999999999906,
+      "avg": 0.007406849315068365
+     },
+     {
+      "bucket": 7,
+      "trades": 49,
+      "win_rate": 0.6326530612244898,
+      "net": -19.666000000000007,
+      "avg": -0.40134693877551036
+     },
+     {
+      "bucket": 8,
+      "trades": 33,
+      "win_rate": 0.7272727272727273,
+      "net": 9.572799999999996,
+      "avg": 0.29008484848484833
+     },
+     {
+      "bucket": 9,
+      "trades": 27,
+      "win_rate": 0.7777777777777778,
+      "net": 16.577,
+      "avg": 0.613962962962963
+     },
+     {
+      "bucket": 10,
+      "trades": 27,
+      "win_rate": 0.5925925925925926,
+      "net": -14.765400000000003,
+      "avg": -0.5468666666666668
+     },
+     {
+      "bucket": 11,
+      "trades": 24,
+      "win_rate": 0.6666666666666666,
+      "net": 0.5044999999999946,
+      "avg": 0.02102083333333311
+     },
+     {
+      "bucket": 12,
+      "trades": 26,
+      "win_rate": 0.6923076923076923,
+      "net": 19.387999999999995,
+      "avg": 0.7456923076923074
+     },
+     {
+      "bucket": 13,
+      "trades": 30,
+      "win_rate": 0.6,
+      "net": -12.7698,
+      "avg": -0.42566
+     }
+    ],
+    "signal_strength": [
+     {
+      "bucket": "edge 5-8c",
+      "trades": 725,
+      "win_rate": 0.7117241379310345,
+      "net": 20.67089999999993,
+      "avg": 0.028511586206896453
+     },
+     {
+      "bucket": "edge >=8c",
+      "trades": 362,
+      "win_rate": 0.6408839779005525,
+      "net": -88.28930000000005,
+      "avg": -0.24389309392265207
+     }
+    ],
+    "exit": [
+     {
+      "bucket": "settlement",
+      "trades": 192,
+      "win_rate": 0.59375,
+      "net": -65.74730000000001,
+      "avg": -0.3424338541666667
+     },
+     {
+      "bucket": "stop loss",
+      "trades": 261,
+      "win_rate": 0.0,
+      "net": -1054.518,
+      "avg": -4.040298850574713
+     },
+     {
+      "bucket": "take profit",
+      "trades": 634,
+      "win_rate": 1.0,
+      "net": 1052.6469,
+      "avg": 1.6603263406940063
+     }
+    ]
+   },
+   "v2": {
+    "entry_minute": [
+     {
+      "bucket": 2,
+      "trades": 42,
+      "win_rate": 0.8333333333333334,
+      "net": 35.5248,
+      "avg": 0.8458285714285714
+     },
+     {
+      "bucket": 3,
+      "trades": 20,
+      "win_rate": 0.8,
+      "net": 13.738199999999996,
+      "avg": 0.6869099999999998
+     },
+     {
+      "bucket": 4,
+      "trades": 7,
+      "win_rate": 1.0,
+      "net": 12.346599999999999,
+      "avg": 1.7637999999999998
+     },
+     {
+      "bucket": 5,
+      "trades": 44,
+      "win_rate": 0.45454545454545453,
+      "net": -46.2203,
+      "avg": -1.0504613636363638
+     },
+     {
+      "bucket": 6,
+      "trades": 20,
+      "win_rate": 0.5,
+      "net": -4.783899999999999,
+      "avg": -0.23919499999999996
+     },
+     {
+      "bucket": 7,
+      "trades": 19,
+      "win_rate": 0.7368421052631579,
+      "net": 33.8824,
+      "avg": 1.7832842105263156
+     },
+     {
+      "bucket": 8,
+      "trades": 14,
+      "win_rate": 0.7142857142857143,
+      "net": 72.7079,
+      "avg": 5.193421428571428
+     },
+     {
+      "bucket": 9,
+      "trades": 17,
+      "win_rate": 0.5294117647058824,
+      "net": 32.047599999999996,
+      "avg": 1.8851529411764703
+     },
+     {
+      "bucket": 10,
+      "trades": 1,
+      "win_rate": 1.0,
+      "net": 14.034799999999999,
+      "avg": 14.034799999999999
+     },
+     {
+      "bucket": 12,
+      "trades": 6,
+      "win_rate": 0.6666666666666666,
+      "net": 26.1675,
+      "avg": 4.36125
+     },
+     {
+      "bucket": 13,
+      "trades": 11,
+      "win_rate": 0.6363636363636364,
+      "net": 21.7717,
+      "avg": 1.9792454545454545
+     }
+    ],
+    "signal_strength": [
+     {
+      "bucket": "edge <3c",
+      "trades": 61,
+      "win_rate": 0.819672131147541,
+      "net": 40.730999999999995,
+      "avg": 0.6677213114754097
+     },
+     {
+      "bucket": "edge 3-5c",
+      "trades": 111,
+      "win_rate": 0.5765765765765766,
+      "net": 136.42499999999998,
+      "avg": 1.229054054054054
+     },
+     {
+      "bucket": "edge 5-8c",
+      "trades": 28,
+      "win_rate": 0.6785714285714286,
+      "net": 38.7576,
+      "avg": 1.3841999999999999
+     },
+     {
+      "bucket": "edge >=8c",
+      "trades": 1,
+      "win_rate": 0.0,
+      "net": -4.6963,
+      "avg": -4.6963
+     }
+    ],
+    "exit": [
+     {
+      "bucket": "settlement",
+      "trades": 41,
+      "win_rate": 0.7073170731707317,
+      "net": 110.0521,
+      "avg": 2.6841975609756097
+     },
+     {
+      "bucket": "stop loss",
+      "trades": 56,
+      "win_rate": 0.0,
+      "net": -228.3853,
+      "avg": -4.0783089285714285
+     },
+     {
+      "bucket": "take profit",
+      "trades": 104,
+      "win_rate": 1.0,
+      "net": 329.5505,
+      "avg": 3.1687548076923076
+     }
+    ]
+   }
+  }
  },
  "chosen": {
   "entry_chase": 0.01,

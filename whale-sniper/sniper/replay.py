@@ -20,7 +20,7 @@ from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import signals
+from . import history, signals
 from .config import ROOT
 from .execution import tick_down
 from .kalshi import KalshiClient, num, parse_ts
@@ -42,19 +42,23 @@ class Prints:
     """Trades in the seconds after a decision time, downloaded once and cached in history.db."""
 
     def __init__(self, db, client=None):
-        db.executescript(SCHEMA)
+        db.executescript(history.SCHEMA + SCHEMA)
         self.db, self.client = db, client
 
     async def fetch(self, points, pace: float = 0.25) -> None:
         have = {(r[0], r[1]) for r in self.db.execute("SELECT ticker, at FROM print_windows")}
         todo = sorted(set(points) - have)
-        log.info("prints: %d windows to download", len(todo))
+        if len(todo) > 1:
+            log.info("prints: %d windows to download", len(todo))
+        archived = {r[0] for r in self.db.execute("SELECT ticker FROM markets WHERE archived=1")} if todo else set()
         for i, (ticker, at) in enumerate(todo):
+            # markets older than Kalshi's cutoff keep their trades on a separate endpoint
+            path = "/historical/trades" if ticker in archived else "/markets/trades"
             cursor, trades = "", []
             for _ in range(5):
                 params = {"ticker": ticker, "limit": 1000, "min_ts": at, "max_ts": at + 8,
                           **({"cursor": cursor} if cursor else {})}
-                data = await self.client.request("GET", "/markets/trades", params=params)
+                data = await self.client.request("GET", path, params=params)
                 trades += data.get("trades") or []
                 cursor = data.get("cursor")
                 await asyncio.sleep(pace)
@@ -211,7 +215,7 @@ async def execution_command(s, tune_days: int = 25) -> int:
     """Choose execution settings on the first weeks, then judge them on the later ones."""
     import numpy as np
 
-    from . import backtest, history, research
+    from . import backtest, research
 
     db = history.connect(s.database.parent / "history.db")
     markets = research.load_markets(db)
