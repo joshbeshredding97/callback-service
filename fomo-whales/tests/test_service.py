@@ -181,3 +181,65 @@ def test_backfill_recovers_gap_without_stale_alerts(db, hl):
 def test_wait_when_money_disagrees_with_headcount():
     row = {**ROW, "long_whales": 3, "short_whales": 1, "long_exposure": 1e5, "short_exposure": 2e6}
     assert signal(row)["direction"] == "WAIT"
+
+
+def test_small_opens_and_closes_alert_with_clear_titles(db, hl):
+    s = make(db, hl)
+
+    async def run():
+        await feed(s, A, [fill(sz=1, px=10)])
+        await feed(s, B, [fill(coin="ETH", side="A", sz=1, px=10)])
+        await feed(s, A, [fill(side="A", sz=1, start=1, px=10, pnl=1)])
+
+    asyncio.run(run())
+    titles = sorted(a["title"].split(":")[0] for a in db.alerts())
+    assert titles == ["LONG OPENED", "POSITION CLOSED", "SHORT OPENED"]
+
+
+def test_close_and_reopen_in_one_batch_is_a_direction_change(db, hl):
+    s = make(db, hl)
+    t = now_ms()
+    asyncio.run(feed(s, A, [fill(side="A", sz=5, start=0, t=t), fill(side="A", sz=5, start=5, pnl=1, t=t)]))
+    assert sorted(a["kind"] for a in db.alerts()) == ["close", "reversal"]
+
+
+def test_slow_position_refresh_does_not_hold_alert(db, hl):
+    s = make(db, hl)
+
+    async def slow(wallet):
+        await asyncio.sleep(30)
+
+    s.refresh_wallet = slow
+
+    async def run():
+        await asyncio.wait_for(feed(s, A, [fill(sz=10, px=1000)]), 4)
+
+    asyncio.run(run())
+    assert db.alerts()[0]["kind"] == "new_position"
+
+
+def test_consensus_alert_and_exposure(db, hl):
+    s = make(db, hl)
+    s.positions = {A: {"BTC": position(1)}}
+    s.alert_consensus()                      # baseline
+    s.positions[B] = {"BTC": position(3)}
+    s.alert_consensus()
+    s.alert_consensus()
+    [a] = db.alerts()
+    assert a["title"] == "WHALE CONSENSUS: BTC LONG"
+    [row] = s.consensus()
+    assert (row["gross_exposure"], row["net_exposure"], row["detected"]) == (400, 400, "LONG")
+    s.positions[C] = {"BTC": position(-100)}
+    [row] = s.consensus()
+    assert row["detected"] is None and row["contested"]
+
+
+def test_existing_consensus_at_startup_is_not_alerted(db, hl):
+    s = make(db, hl)
+    s.positions = {A: {"BTC": position(1)}, B: {"BTC": position(1)}}
+    s.alert_consensus()
+    assert db.alerts() == []
+
+
+def test_state_is_labelled(db, hl):
+    assert "not verified FOMO" in make(db, hl).state()["data_source"]

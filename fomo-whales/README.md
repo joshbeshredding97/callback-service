@@ -1,6 +1,8 @@
-# FOMO Perps Whale Intelligence
+# Perps Whale Tracker (Hyperliquid public data)
 
-A read-only dashboard that ranks the 10 best FOMO perpetual-futures wallets, watches them live and alerts you
+**All data is Hyperliquid public data. None of it is verified FOMO activity.**
+
+A read-only dashboard that ranks 10 profitable perpetual-futures wallets (found through a builder address attributed to FOMO), watches them live and alerts you
 when they open, add to, trim, close or reverse positions. It holds no keys and cannot place trades.
 
 > FOMO states that perps are not available to U.S. persons. Signals are not financial advice.
@@ -64,9 +66,9 @@ but has very little activity. Confirm with your own FOMO perps address (public a
 
 ## How it decides
 
-**Ranking.** Candidates are the top net-profit wallets in the last 14 days of builder files. Each is then scored on
-30 days of its fills: realized PNL 25%, ROI 20%, win rate 15%, profitable days 15%, last 7 days 10%,
-daily risk-adjusted return 10%, volume 5% (percentile ranks). Wallets need positive realized profit,
+**Ranking** is on profitability only (volume has no weight). Candidates are the top net-profit wallets in the last 14 days of builder files. Each is then scored on
+30 days of its fills: realized PNL 35%, ROI 20%, win rate 15%, profitable days 15%, last 7 days 10%,
+daily risk-adjusted return 5% (percentile ranks). Hyperliquid's own 30-day perp PNL must also be positive. Wallets need positive realized profit,
 10+ closing trades and $1,000+ account value. Very high-frequency bots are excluded; you cannot copy them by hand.
 Open losses larger than realized profit cut the score 40%.
 Realized PNL is after trading fees and excludes funding. ROI is an estimate (profit / average account value),
@@ -81,9 +83,14 @@ inputs, **not** a probability of winning. The dashboard tracks whether issued si
 
 ## Alerts
 
-New position, close, direction change, large trade, big increase/reduce, several whales in one asset, several
+Consensus formed, new position, close, direction change, large trade, big increase/reduce, several whales in one asset, several
 whales going the same way at once, and new signals. Moves older than 3 minutes are recorded but not alerted.
 Thresholds are on the Settings page.
+
+## Updating
+
+Replace the program files and keep your `whales.db` and `.env`. A ranking made by an older version is shown
+until the new one finishes (about 10 minutes).
 
 ## Operations
 

@@ -26,3 +26,31 @@ export function Table({ cols, rows, empty, onRow }) {
 export const Stat = ({ label, value, sub, className }) => (
   <div className="card"><small>{label}</small><b className={className}>{value}</b>{sub && <small>{sub}</small>}</div>
 )
+
+export const QUICK_MARKETS = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE']
+
+export function MarketFilter({ market, setMarket, markets }) {
+  const others = Object.keys(markets).filter((c) => !QUICK_MARKETS.includes(c)).sort()
+  return (
+    <div className="filter">
+      <span className="d">Market</span>
+      {['', ...QUICK_MARKETS].map((c) => <button key={c || 'all'} className={'act ' + (market === c ? 'on' : '')} onClick={() => setMarket(c)}>{c || 'All'}</button>)}
+      <select aria-label="Other perpetual markets" value={others.includes(market) ? market : ''} onChange={(e) => setMarket(e.target.value)}>
+        <option value="">Other markets ({others.length})…</option>
+        {others.map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+    </div>
+  )
+}
+
+// Narrow every per-asset list to one market. Trader statistics stay all-market.
+export function forMarket(s, market) {
+  if (!market) return { ...s, market }
+  const match = (x) => x.coin === market
+  return {
+    ...s, market,
+    events: s.events.filter(match), consensus: s.consensus.filter(match), signals: s.signals.filter(match),
+    alerts: s.alerts.filter(match), recent_trades: s.recent_trades.filter(match),
+    whales: s.whales.map((w) => ({ ...w, positions: Object.fromEntries(Object.entries(w.positions).filter(([c]) => c === market)) })),
+  }
+}

@@ -26,6 +26,8 @@ def consensus(positions, events, window_start, whale_count):
             new = sum((w, coin) in entries for w, _ in held)
             row[f"{side}_new"] = new
             row[f"{side}_existing"] = len(held) - new
+        row["gross_exposure"] = row["long_exposure"] + row["short_exposure"]
+        row["net_exposure"] = row["long_exposure"] - row["short_exposure"]
         total = row["long_whales"] + row["short_whales"]
         row["direction"] = ("LONG" if row["long_whales"] > row["short_whales"]
                             else "SHORT" if row["short_whales"] > row["long_whales"] else "SPLIT")
@@ -34,3 +36,13 @@ def consensus(positions, events, window_start, whale_count):
         out.append(row)
     return sorted(out, key=lambda r: (max(r["long_whales"], r["short_whales"]), r["long_exposure"] + r["short_exposure"]),
                   reverse=True)
+
+
+def detect(row, min_whales):
+    """(side, contested). A side is detected when enough whales agree and the money is not mostly opposite."""
+    side = row["direction"]
+    if side == "SPLIT" or row[f"{side.lower()}_whales"] < min_whales or row["agreement"] < 0.6:
+        return None, False
+    if row[f"{side.lower()}_exposure"] < 0.4 * row["gross_exposure"]:
+        return None, True
+    return side, False

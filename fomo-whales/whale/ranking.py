@@ -1,4 +1,4 @@
-"""Candidate discovery from FOMO's builder-fill files, then ranking from each wallet's own fills."""
+"""Candidate discovery from builder-fill files (Hyperliquid public data), then ranking from each wallet's own fills."""
 import asyncio
 import csv
 import datetime as dt
@@ -16,8 +16,10 @@ from .db import now_ms
 log = logging.getLogger("ranking")
 DAY = 86_400_000
 
-WEIGHTS = {"realized": .25, "roi": .20, "win_rate": .15, "consistency": .15,
-           "recent": .10, "risk_adjusted": .10, "volume": .05}
+# Profitability measures only: trading volume carries no weight.
+WEIGHTS = {"realized": .35, "roi": .20, "win_rate": .15, "consistency": .15,
+           "recent": .10, "risk_adjusted": .05}
+RANK_VERSION = 2  # bump when ranking rules change so a stored ranking is redone
 
 
 async def download_days(http, days):
@@ -64,6 +66,18 @@ def pick_candidates(users, settings):
           and u["fills"] / max(1, len(u["days"])) <= settings["max_fills_per_day"]]
     ok.sort(key=lambda x: x[1]["pnl"], reverse=True)
     return [w for w, _ in ok[: settings["candidates"]]]
+
+
+def side_boards(pool, top_wallets, size=10, min_trades=5):
+    """Best LONG and best SHORT traders among every eligible wallet, not only the monitored ten."""
+    out = {}
+    for side in ("long", "short"):
+        rows = [s for s in pool if s[f"{side}_trades"] >= min_trades and s[f"{side}_pnl"] > 0]
+        rows.sort(key=lambda s: s[f"{side}_pnl"], reverse=True)
+        out[side] = [{"wallet": s["wallet"], "pnl": s[f"{side}_pnl"], "win_rate": s[f"{side}_win_rate"],
+                      "trades": s[f"{side}_trades"], "roi": s["roi"], "overall_win_rate": s["win_rate"],
+                      "monitored": s["wallet"] in top_wallets} for s in rows[:size]]
+    return out
 
 
 def max_drawdown(series):
@@ -133,17 +147,18 @@ def wallet_stats(wallet, fills, avg_account_value, account_value, unrealized, st
 
 
 def eligible(s, settings):
-    return (s["realized_pnl"] > 0 and s["closed_trades"] >= settings["min_closed_trades"]
+    # two independent profit checks: our sum of the wallet's fills, and Hyperliquid's own 30d perp PNL
+    return (s["realized_pnl"] > 0 and (s.get("hl_month_pnl") or 0) > 0 and s["closed_trades"] >= settings["min_closed_trades"]
             and s["account_value"] >= settings["min_account_value"]
             and s["fills_per_day"] <= settings["max_fills_per_day"])
 
 
 def rank(stats, top_n=config.TOP_N):
-    """Weighted percentile rank across the eligible pool; volume alone carries only 5%."""
+    """Weighted percentile rank of profitability across the eligible pool."""
     if not stats:
         return []
     keys = {"realized": "realized_pnl", "roi": "roi", "win_rate": "win_rate", "consistency": "consistency",
-            "recent": "recent_pnl", "risk_adjusted": "risk_adjusted", "volume": "volume"}
+            "recent": "recent_pnl", "risk_adjusted": "risk_adjusted"}
     values = {k: sorted((s[f] or 0) for s in stats) for k, f in keys.items()}
 
     def pct(k, v):
@@ -174,7 +189,9 @@ async def evaluate(hl, wallet, settings, dexes):
     account = sum(float(s["marginSummary"]["accountValue"]) for s in states)
     unreal = sum(float(p["position"]["unrealizedPnl"]) for s in states for p in s["assetPositions"])
     portfolio = dict(await hl.info({"type": "portfolio", "user": wallet}, low=True))
-    history = (portfolio.get("perpMonth") or portfolio.get("month") or {}).get("accountValueHistory", [])
+    month = portfolio.get("perpMonth") or {}
+    pnl_history = month.get("pnlHistory") or []
+    history = (month or portfolio.get("month") or {}).get("accountValueHistory", [])
     values = [float(v) for _, v in history if float(v) > 0]
     avg = statistics.mean(values) if values else account
     if account < settings["min_account_value"] and avg < settings["min_account_value"]:
@@ -186,19 +203,20 @@ async def evaluate(hl, wallet, settings, dexes):
     s = wallet_stats(wallet, fills, max(avg, settings["min_account_value"], 1), max(account, avg), unreal,
                      start, end, truncated)
     if s:
+        s["hl_month_pnl"] = float(pnl_history[-1][1]) - float(pnl_history[0][1]) if pnl_history else None
         s["_fills"] = [f for f in fills if float(f.get("closedPnl") or 0)][-500:]
     return s
 
 
 async def run_ranking(hl, db, dexes, progress):
     settings = db.settings()
-    progress(stage="downloading FOMO builder fills", done=0, total=settings["discovery_days"])
+    progress(stage="downloading builder fills", done=0, total=settings["discovery_days"])
     files = await download_days(hl.http, settings["discovery_days"])
     if not files:
         raise RuntimeError("no builder-fill files available for this builder address")
     users = await asyncio.to_thread(scan_files, files)
     candidates = pick_candidates(users, settings)
-    meta = {"days": [files[-1][0], files[0][0]], "fomo_wallets": len(users), "candidates": len(candidates)}
+    meta = {"days": [files[-1][0], files[0][0]], "builder_wallets": len(users), "candidates": len(candidates)}
     pool, failed = [], 0
     for i, wallet in enumerate(candidates):
         progress(stage="analysing candidates", done=i, total=len(candidates), **meta)
@@ -217,6 +235,8 @@ async def run_ranking(hl, db, dexes, progress):
     for s in best:
         store_closing_fills(db, s["wallet"], closing[s["wallet"]])
     db.save_top(best)
+    db.set_kv("boards", side_boards(pool, {s["wallet"] for s in best}))
+    db.set_kv("rank_version", RANK_VERSION)
     progress(stage="done", done=len(candidates), total=len(candidates), eligible=len(pool), failed=failed, **meta)
     return best
 

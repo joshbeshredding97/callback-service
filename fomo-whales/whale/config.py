@@ -27,6 +27,7 @@ PORT = int(os.getenv("PORT") or 8000)
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT = os.getenv("TELEGRAM_CHAT_ID", "")
 
+DATA_SOURCE = "Hyperliquid public data (not verified FOMO activity)"
 TOP_N = 10  # Hyperliquid allows 10 unique users in user-specific websocket subscriptions
 
 # Editable from the Settings page: name -> (default, min, max)
@@ -40,7 +41,7 @@ SETTINGS = {
     "rank_refresh_hours": (6, 1, 168),
     "large_trade_usd": (50_000, 1_000, 100_000_000),
     "resize_alert_usd": (100_000, 1_000, 100_000_000),
-    "min_alert_usd": (1_000, 0, 10_000_000),
+    "min_alert_usd": (0, 0, 10_000_000),
     "alert_cooldown_sec": (300, 0, 86_400),
     "consensus_min_whales": (2, 2, 10),
     "consensus_window_min": (240, 5, 10_080),

@@ -21,11 +21,12 @@ class Alerter:
         self.queue = asyncio.Queue(maxsize=500)
         self.telegram_error = None
 
+    def whale(self, wallet):
+        return next((w for w in self.db.top() if w["wallet"] == wallet), None)
+
     def name(self, wallet):
-        for w in self.db.top():
-            if w["wallet"] == wallet:
-                return f"#{w['rank']} {w.get('username') or short(wallet)}"
-        return short(wallet)
+        w = self.whale(wallet)
+        return f"#{w['rank']} {w.get('username') or short(wallet)}" if w else short(wallet)
 
     def emit(self, key, kind, title, message, time, **extra):
         alert = self.db.add_alert(key, {"kind": kind, "title": title, "message": message, "time": time, **extra})
@@ -34,7 +35,7 @@ class Alerter:
         self.publish({"type": "alert", "alert": alert})
         if config.TELEGRAM_TOKEN and config.TELEGRAM_CHAT and self.db.settings()["telegram_enabled"]:
             try:
-                self.queue.put_nowait(f"{title}\n{message}")
+                self.queue.put_nowait(f"{title}\n{message}\nSource: {config.DATA_SOURCE}")
             except asyncio.QueueFull:
                 log.warning("telegram queue full, dropping message")
         return alert
@@ -66,9 +67,18 @@ class Alerter:
             return
         lev = f" · {e['leverage']}x" if e.get("leverage") else ""
         pnl = f" · realized ${e['closed_pnl']:+,.2f}" if e["closed_pnl"] else ""
-        label = {"reversal": "DIRECTION CHANGE", "large_trade": "LARGE TRADE"}.get(kind)
+        side = "LONG" if action.endswith("LONG") else "SHORT"
+        if kind == "reversal":
+            label = "DIRECTION CHANGE"
+        elif action.startswith("OPEN"):
+            label = f"LARGE {side} OPENED" if kind == "large_trade" else f"{side} OPENED"
+        else:
+            label = {"close": "POSITION CLOSED", "large_trade": "LARGE TRADE"}.get(kind)
         title = f"{label + ': ' if label else ''}{action} {e['coin']} — {self.name(e['wallet'])}"
         msg = f"${usd:,.0f} @ {e['price']:,.6g}{lev}{pnl}" + (" · LIQUIDATION" if e["liquidation"] else "")
+        w = self.whale(e["wallet"]) or {}
+        if w.get("win_rate") is not None and w.get("roi") is not None:
+            msg += f" · trader win rate {w['win_rate']:.0%}, ROI {w['roi']:.0%}"
         self.emit(f"ev:{e['id']}", kind, title, msg, e["time"], wallet=e["wallet"], coin=e["coin"], action=action)
 
     def on_clusters(self, events, settings):

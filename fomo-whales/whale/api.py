@@ -35,7 +35,7 @@ def create_app(service=None, start_workers=True):
         if start_workers:
             await app.state.service.stop()
 
-    app = FastAPI(title="FOMO Perps Whale Intelligence (read-only)", lifespan=lifespan)
+    app = FastAPI(title="Perps Whale Tracker, Hyperliquid public data (read-only)", lifespan=lifespan)
 
     @app.middleware("http")
     async def block_cross_site_writes(request: Request, call_next):

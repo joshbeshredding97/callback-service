@@ -63,4 +63,6 @@ def events_from_fills(wallet, fills):
             "closed_pnl": o["closed_pnl"], "fee": o["fee"], "liquidation": o["liquidation"],
             "entry_price": None, "leverage": None,
         })
+    # a same-millisecond close + open must be processed close first, or the direction change is missed
+    events.sort(key=lambda e: (e["time"], not e["action"].startswith("CLOSE")))
     return events

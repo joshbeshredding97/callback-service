@@ -8,7 +8,7 @@ import websockets
 from . import config, ranking
 from .alerts import Alerter
 from .classify import events_from_fills, is_perp
-from .consensus import consensus
+from .consensus import consensus, detect
 from .db import DB, now_ms
 from .hl import Hyperliquid
 from .signals import build_signal
@@ -28,6 +28,7 @@ class Service:
         self.markets = {}        # coin -> ctx
         self.oi_history = {}     # coin -> [(time, oi)]
         self.signals = []
+        self.detected = None     # (coin, side) pairs already known; None until a baseline exists
         self.dexes = ["", "xyz"]  # main venue and Trade[XYZ], the two FOMO lists
         self.buffer = {}         # wallet -> fills awaiting classification
         self.flush_tasks = {}
@@ -84,7 +85,8 @@ class Service:
             top = self.db.top()
             age = now_ms() - top[0]["ranked_at"] if top else None
             wait = self.db.settings()["rank_refresh_hours"] * 3600 - (age or 0) / 1000
-            if top and wait > 0 and not self.rerank.is_set():
+            current = self.db.get_kv("rank_version") == ranking.RANK_VERSION
+            if top and current and wait > 0 and not self.rerank.is_set():
                 self.rank_state = {"stage": "done"}
                 self.last["ranking"] = top[0]["ranked_at"]
                 try:
@@ -101,6 +103,7 @@ class Service:
                     for gone in before - {w["wallet"] for w in best}:
                         self.positions.pop(gone, None)
                         self.accounts.pop(gone, None)
+                    self.detected = None  # different whales: take a new consensus baseline
                     self.resubscribe.set()
                     await self.refresh_positions()
                 if not best:
@@ -219,16 +222,19 @@ class Service:
         events = events_from_fills(wallet, fills)
         ranking.store_closing_fills(self.db, wallet, fills)
         live = [e for e in events if now_ms() - e["time"] <= MAX_ALERT_AGE_MS]
+        refreshed = False
         if live:
             try:
-                await self.refresh_wallet(wallet)  # leverage and entry price for the alert
+                # leverage and entry price are nice to have; never hold an alert for more than 2s
+                await asyncio.wait_for(self.refresh_wallet(wallet), 2)
+                refreshed = True
             except Exception as exc:
-                log.warning("position refresh failed: %s", exc)
+                log.warning("position refresh failed: %s", type(exc).__name__)
         settings = self.db.settings()
         stored = []
         for e in events:
             pos = self.positions.get(wallet, {}).get(e["coin"])
-            if e in live and pos:
+            if refreshed and e in live and pos:
                 e["leverage"], e["entry_price"] = pos["leverage"], pos["entry"]
             if e["action"].startswith("OPEN"):
                 opposite = "SHORT" if e["action"].endswith("LONG") else "LONG"
@@ -265,6 +271,7 @@ class Service:
             await self.refresh_wallet(w)
         if wallets:
             self.last["positions"] = now_ms()
+            self.alert_consensus()
         self.db.prune()
 
     async def refresh_markets(self):
@@ -293,7 +300,24 @@ class Service:
     def consensus(self):
         settings = self.db.settings()
         since = now_ms() - settings["consensus_window_min"] * 60_000
-        return consensus(self.positions, self.db.events(2000, since=since), since, len(self.wallets()))
+        rows = consensus(self.positions, self.db.events(2000, since=since), since, len(self.wallets()))
+        for r in rows:
+            r["detected"], r["contested"] = detect(r, settings["consensus_min_whales"])
+        return rows
+
+    def alert_consensus(self):
+        """Alert when a consensus forms. The first complete reading is a silent baseline."""
+        rows = [r for r in self.consensus() if r["detected"]]
+        now = {(r["coin"], r["detected"]) for r in rows}
+        if self.detected is not None:
+            for r in rows:
+                coin, side = r["coin"], r["detected"]
+                if (coin, side) not in self.detected:
+                    self.alerter.emit(f"consensus:{coin}:{side}:{now_ms() // 14_400_000}", "consensus",
+                                      f"WHALE CONSENSUS: {coin} {side}",
+                                      f"{r[side.lower() + '_whales']} whales {side.lower()}, ${r[side.lower() + '_exposure']:,.0f} "
+                                      f"combined exposure, {r['agreement']:.0%} agreement", now_ms(), coin=coin)
+        self.detected = now
 
     # ---- signals
     async def candles(self, coin):
@@ -370,6 +394,8 @@ class Service:
                        "ranking": self.rank_state, "builder": config.BUILDER,
                        "telegram": {"configured": bool(config.TELEGRAM_TOKEN and config.TELEGRAM_CHAT),
                                     "error": self.alerter.telegram_error}},
+            "data_source": config.DATA_SOURCE,
+            "boards": self.db.get_kv("boards", {"long": [], "short": []}),
             "whales": whales,
             "events": self.db.events(300),
             "consensus": self.consensus(),

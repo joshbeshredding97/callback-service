@@ -1,4 +1,4 @@
-"""Check that the configured builder address is the one your own FOMO perps account approved.
+"""Check whether your own perps account has approved the configured builder address (Hyperliquid public data).
 
 Usage: python verify_builder.py 0xYOUR_PUBLIC_FOMO_PERPS_ADDRESS   (public address only, never a private key)"""
 import asyncio

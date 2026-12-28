@@ -14,6 +14,7 @@ SETTINGS = {k: v[0] for k, v in __import__("whale.config").config.SETTINGS.items
 def stats(wallet, pnls, **kw):
     fs = [fill(side="A", start=1, pnl=p, t=NOW - (len(pnls) - i) * DAY) for i, p in enumerate(pnls)]
     s = ranking.wallet_stats(wallet, fs, 10_000, 10_000, kw.get("unreal", 0), NOW - 30 * DAY, NOW, False)
+    s["hl_month_pnl"] = 1.0
     s.update({k: v for k, v in kw.items() if k != "unreal"})
     return s
 
@@ -103,3 +104,23 @@ def test_paging_stops_early_for_bots():
         return result, len(calls)
 
     assert asyncio.run(run()) == ((None, True), 1)
+
+
+def test_volume_has_no_weight():
+    assert "volume" not in ranking.WEIGHTS and sum(ranking.WEIGHTS.values()) == pytest.approx(1)
+    small = stats("small", [100] * 12, volume=1)
+    huge = stats("huge", [100] * 12, volume=10**12)
+    assert len({s["score"] for s in ranking.rank([small, huge])}) == 1
+
+
+def test_profit_must_be_confirmed_by_hyperliquid():
+    assert ranking.eligible(stats("x", [100] * 12), SETTINGS)
+    for bad in (None, -5.0):
+        assert not ranking.eligible(stats("x", [100] * 12, hl_month_pnl=bad), SETTINGS)
+
+
+def test_side_boards():
+    a, b = stats("a", [10] * 6), stats("b", [50] * 6)
+    boards = ranking.side_boards([a, b], {"a"})
+    assert [r["wallet"] for r in boards["long"]] == ["b", "a"] and boards["short"] == []
+    assert [r["monitored"] for r in boards["long"]] == [False, True]

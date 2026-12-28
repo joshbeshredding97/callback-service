@@ -15,6 +15,7 @@ CREATE INDEX IF NOT EXISTS events_time ON events(time);
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE, time INTEGER, data TEXT);
 CREATE TABLE IF NOT EXISTS signals(id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER, coin TEXT, direction TEXT,
     price REAL, stop REAL, target REAL, confidence REAL, outcome TEXT, closed_time INTEGER);
+CREATE TABLE IF NOT EXISTS kv(name TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value REAL);
 """
 
@@ -53,6 +54,13 @@ class DB:
                 raise ValueError(f"{name} must be between {lo} and {hi}")
         for name, value in values.items():
             self.x("INSERT OR REPLACE INTO settings VALUES(?,?)", name, int(value))
+
+    def set_kv(self, name, value):
+        self.x("INSERT OR REPLACE INTO kv VALUES(?,?)", name, json.dumps(value))
+
+    def get_kv(self, name, default=None):
+        rows = self.q("SELECT value FROM kv WHERE name=?", name)
+        return json.loads(rows[0]["value"]) if rows else default
 
     # whales
     def save_top(self, whales):

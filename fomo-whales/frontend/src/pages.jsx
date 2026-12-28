@@ -6,6 +6,11 @@ const nameOf = (s, wallet) => {
   return w ? `#${w.rank} ${w.username || short(wallet)}` : short(wallet)
 }
 
+const traderCols = (s) => {
+  const of = (row) => s.whales.find((w) => w.wallet === row.wallet)
+  return [['Win rate', (r) => pct(of(r)?.win_rate)], ['ROI (est.)', (r) => pct(of(r)?.roi)]]
+}
+
 const eventCols = (s) => [
   ['Time', (e) => when(e.time)],
   ['Whale', (e) => nameOf(s, e.wallet), 'l'],
@@ -17,6 +22,7 @@ const eventCols = (s) => [
   ['Avg entry', (e) => num(e.entry_price)],
   ['Leverage', (e) => e.leverage ? e.leverage + 'x' : '—'],
   ['Realized', (e) => e.closed_pnl ? <Pnl v={e.closed_pnl - e.fee} /> : '—'],
+  ...traderCols(s),
 ]
 
 const tradeCols = (s) => [
@@ -49,6 +55,7 @@ function Positions({ s, side }) {
       ['Leverage', (p) => `${p.leverage}x ${p.margin}`],
       ['Liq. price', (p) => num(p.liquidation)],
       ['Unrealized', (p) => <Pnl v={p.unrealized} />],
+      ...traderCols(s),
     ]} />
   </>)
 }
@@ -59,7 +66,7 @@ function Overview({ s, go }) {
   const shorts = all.filter((p) => p.size < 0).reduce((a, p) => a + p.value, 0)
   return (<>
     <div className="grid">
-      <Stat label="Top whales tracked" value={s.whales.length} sub={s.health.ranking.fomo_wallets ? `from ${s.health.ranking.fomo_wallets.toLocaleString()} FOMO perps wallets` : null} />
+      <Stat label="Top whales tracked" value={s.whales.length} sub={s.health.ranking.builder_wallets ? `from ${s.health.ranking.builder_wallets.toLocaleString()} builder-address wallets` : null} />
       <Stat label="Long exposure" value={usd(longs)} className="g" />
       <Stat label="Short exposure" value={usd(shorts)} className="r" />
       <Stat label="Active signals" value={s.signals.filter((x) => x.direction !== 'WAIT').length} sub={`${s.signals.length} assets assessed`} />
@@ -84,17 +91,18 @@ function Whales({ s }) {
   }
   const w = s.whales.find((x) => x.wallet === open)
   const rename = async () => {
-    const name = window.prompt('Label for this wallet (for example their FOMO username)', w.username || '')
+    const name = window.prompt('Label for this wallet (for example a username you know them by)', w.username || '')
     if (name !== null) await fetch('/api/alias', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wallet: w.wallet, username: name }) })
   }
   return (<>
     <h2>Top 10 whales</h2>
-    <p className="note">Score: weighted percentile of realized PNL 25%, ROI 20%, win rate 15%, consistency 15%, recent 7d 10%, risk-adjusted 10%, volume 5%. Scores are cut 40% when open losses exceed realized profit. Click a row for detail.</p>
+    <p className="note">Ranked on profitability only; volume has no weight. Score: percentile of realized PNL 35%, ROI 20%, win rate 15%, profitable days 15%, recent 7d 10%, risk-adjusted 5%. A wallet must show profit both in its fills and in Hyperliquid’s own 30-day perp PNL. Scores are cut 40% when open losses exceed realized profit. Click a row for detail.</p>
     <Table rows={s.whales.map((x) => ({ ...x, key: x.wallet }))} onRow={show} empty={`Ranking in progress: ${s.health.ranking.stage} ${s.health.ranking.done ?? ''}/${s.health.ranking.total ?? ''}`} cols={[
       ['Rank', (x) => x.rank],
       ['Trader', (x) => <>{x.username || short(x.wallet)}{x.open_loss_warning && <span className="a" title="Open losses exceed realized profit"> ⚠</span>}</>, 'l'],
       ['Score', (x) => x.score],
       ['Realized PNL', (x) => <Pnl v={x.realized_pnl} />],
+      ['Hyperliquid 30d PNL', (x) => x.hl_month_pnl == null ? <span className="a">awaiting re-rank</span> : <><Pnl v={x.hl_month_pnl} /> <span className="g">✓</span></>],
       ['Unrealized', (x) => <Pnl v={x.live ? x.live.unrealized : x.unrealized_pnl} />],
       ['ROI (est.)', (x) => <span className={tone(x.roi)}>{pct(x.roi)}</span>],
       ['Win rate', (x) => pct(x.win_rate)],
@@ -109,6 +117,12 @@ function Whales({ s }) {
     {w && (<>
       <h2>#{w.rank} {w.username || short(w.wallet)}</h2>
       <p className="note">Wallet <code>{w.wallet}</code> <button className="act" onClick={rename}>Set label</button></p>
+      <div className="grid">
+        <Stat label="Historical win rate" value={pct(w.win_rate)} sub={`${w.closed_trades} closing trades in ${w.window_days} days`} />
+        <Stat label="ROI (estimated)" value={pct(w.roi)} className={tone(w.roi)} sub="profit / average account value" />
+        <Stat label="LONG win rate" value={pct(w.long_win_rate)} sub={usd(w.long_pnl, true) + ' from longs'} />
+        <Stat label="SHORT win rate" value={pct(w.short_win_rate)} sub={usd(w.short_pnl, true) + ' from shorts'} />
+      </div>
       <Table rows={positions({ ...s, whales: [w] })} empty="No open positions." cols={[
         ['Asset', (p) => p.coin], ['Side', (p) => <Pill text={p.size > 0 ? 'LONG' : 'SHORT'} />, 'l'], ['Size', (p) => num(Math.abs(p.size))],
         ['Avg entry', (p) => num(p.entry)], ['Value', (p) => usd(p.value)], ['Leverage', (p) => p.leverage + 'x'], ['Unrealized', (p) => <Pnl v={p.unrealized} />],
@@ -131,13 +145,25 @@ function Activity({ s }) {
 
 function Consensus({ s }) {
   const side = (k) => (r) => r[k + '_whales'] ? <span className={k === 'long' ? 'g' : 'r'}>{r[k + '_whales']} <span className="d">({r[k + '_new']} new / {r[k + '_existing']} held)</span></span> : '0'
+  const found = s.consensus.filter((r) => r.detected)
   return (<>
-    <h2>Whale consensus</h2>
+    <h2>Consensus detected</h2>
+    <div className="grid">{found.map((r) => {
+      const k = r.detected.toLowerCase()
+      return <Stat key={r.coin} label={`${r.coin} · ${r.detected}`} value={usd(r[k + '_exposure'])} className={k === 'long' ? 'g' : 'r'}
+        sub={`${r[k + '_whales']} whales ${k} · ${pct(r.agreement)} agreement`} />
+    })}</div>
+    {!found.length && <div className="card d">No asset currently meets the rule.</div>}
+    <p className="note">Rule: at least {s.settings.consensus_min_whales} top whales on one side, 60% or more of holders, and at least 40% of the combined dollars.</p>
+    <h2>Combined whale exposure by asset</h2>
     <p className="note">“New” means the position was opened or flipped within the last {s.settings.consensus_window_min} minutes; “held” is older. Agreement is the majority side among whales holding that asset.</p>
     <Table rows={s.consensus.map((r) => ({ ...r, key: r.coin }))} empty="No open positions yet." cols={[
       ['Asset', (r) => r.coin],
       ['Whales long', side('long')], ['Whales short', side('short')],
       ['Direction', (r) => <Pill text={r.direction} />],
+      ['Detector', (r) => r.detected ? <Pill text={r.detected} /> : r.contested ? <span className="a">contested by money</span> : '—', 'l'],
+      ['Combined exposure', (r) => usd(r.gross_exposure)],
+      ['Net (long − short)', (r) => <Pnl v={r.net_exposure} />],
       ['Agreement', (r) => pct(r.agreement)],
       ['Long exposure', (r) => usd(r.long_exposure)], ['Short exposure', (r) => usd(r.short_exposure)],
       ['Long avg entry', (r) => num(r.long_avg_entry)], ['Short avg entry', (r) => num(r.short_avg_entry)],
@@ -225,12 +251,32 @@ function History({ s }) {
   </>)
 }
 
+function SideBoards({ s }) {
+  const label = (wallet) => s.whales.find((w) => w.wallet === wallet)?.username || short(wallet)
+  return (<>
+    {['long', 'short'].map((k) => (<div key={k}>
+      <h2>Best {k.toUpperCase()} traders</h2>
+      <Table rows={(s.boards[k] || []).map((r, i) => ({ ...r, key: r.wallet, place: i + 1 }))} empty="Appears after the next ranking completes." cols={[
+        ['Rank', (r) => r.place],
+        ['Trader', (r) => <span title={r.wallet}>{label(r.wallet)}</span>, 'l'],
+        [`${k.toUpperCase()} realized PNL`, (r) => <Pnl v={r.pnl} />],
+        [`${k.toUpperCase()} win rate`, (r) => pct(r.win_rate)],
+        [`${k.toUpperCase()} closes`, (r) => r.trades],
+        ['Overall win rate', (r) => pct(r.overall_win_rate)],
+        ['ROI (est.)', (r) => pct(r.roi)],
+        ['Live alerts', (r) => r.monitored ? <span className="g">yes, in Top 10</span> : <span className="d">no</span>, 'l'],
+      ]} />
+    </div>))}
+    <p className="note">Drawn from every wallet that passed the profit checks in the last ranking (not only the Top 10), with 5 or more closing trades on that side. Only Top 10 wallets are monitored live.</p>
+  </>)
+}
+
 const LABELS = {
-  discovery_days: 'Days of FOMO trades used to find candidates', history_days: 'Days of wallet history used to rank',
+  discovery_days: 'Days of builder trades used to find candidates', history_days: 'Days of wallet history used to rank',
   candidates: 'Candidates analysed per ranking', min_closed_trades: 'Minimum closing trades to qualify',
   min_account_value: 'Minimum account value ($)', max_fills_per_day: 'Exclude bots above this many fills/day',
   rank_refresh_hours: 'Re-rank every (hours)', large_trade_usd: '“Large trade” alert size ($)',
-  resize_alert_usd: 'Alert on increase/reduce above ($)', min_alert_usd: 'Ignore moves below ($)',
+  resize_alert_usd: 'Alert on increase/reduce above ($)', min_alert_usd: 'Ignore opens/closes below ($, 0 = alert all)',
   alert_cooldown_sec: 'Repeat-alert cooldown (seconds)', consensus_min_whales: 'Whales needed for consensus',
   consensus_window_min: 'Consensus window (minutes)', surge_min_whales: 'Whales needed for surge alert',
   surge_window_min: 'Surge window (minutes)', signal_min_score: 'Minimum evidence score for a signal',
@@ -258,12 +304,12 @@ function Settings({ s, sound, setSound }) {
       </tbody></table>
       <p><button className="act" disabled={!Object.keys(draft).length} onClick={save}>Save</button> <span className="note">{msg}</span></p>
     </div>
-    <p className="note">FOMO builder address: <code>{s.health.builder}</code></p>
+    <p className="note">Builder address (attributed to FOMO, unverified): <code>{s.health.builder}</code></p>
   </>)
 }
 
 export const PAGES = {
-  Overview, 'Top 10 Whales': Whales, 'Live Whale Activity': Activity,
+  Overview, 'Top 10 Whales': Whales, 'Best LONG / SHORT': SideBoards, 'Live Whale Activity': Activity,
   'LONG Positions': (p) => <Positions {...p} side="LONG" />, 'SHORT Positions': (p) => <Positions {...p} side="SHORT" />,
   'Whale Consensus': Consensus, 'AI Signals': Signals, 'Biggest Trades': Biggest, 'Historical Performance': History, Settings,
 }

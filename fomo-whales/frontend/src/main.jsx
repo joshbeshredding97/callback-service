@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { PAGES } from './pages.jsx'
-import { when } from './util.jsx'
+import { when, forMarket, MarketFilter } from './util.jsx'
 import './styles.css'
 
 let audio
@@ -22,6 +22,7 @@ function App() {
   const [state, setState] = useState(null)
   const [online, setOnline] = useState(false)
   const [page, setPage] = useState('Overview')
+  const [market, setMarket] = useState('')
   const [toasts, setToasts] = useState([])
   const [sound, setSoundState] = useState(false)
   const soundRef = useRef(false)
@@ -46,7 +47,7 @@ function App() {
           setToasts((t) => [a, ...t].slice(0, 4))
           setTimeout(() => setToasts((t) => t.filter((x) => x.id !== a.id)), 12000)
           if (soundRef.current) beep()
-          if (window.Notification?.permission === 'granted') new Notification(a.title, { body: a.message, tag: String(a.id) })
+          if (window.Notification?.permission === 'granted') new Notification(a.title, { body: a.message + '\nHyperliquid public data', tag: String(a.id) })
         }
       }
       ws.onclose = () => { setOnline(false); if (!closed) timer = setTimeout(connect, 2000) }
@@ -62,7 +63,7 @@ function App() {
   return (
     <div className="layout">
       <nav>
-        <h1>🐋 FOMO Perps Whales</h1>
+        <h1>🐋 Perps Whale Tracker</h1>
         {Object.keys(PAGES).map((p) => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}
       </nav>
       <main>
@@ -74,11 +75,13 @@ function App() {
           <span>Ranking: {when(h.last.ranking)}</span>
           <button className={'act ' + (sound ? 'on' : '')} onClick={() => setSound(!sound)}>🔔 Sound {sound ? 'on' : 'off'}</button>
         </div>
+        <div className="source"><b>Source: Hyperliquid public data.</b> Wallets are found through a builder address that third parties attribute to FOMO. Nothing here is verified FOMO activity.</div>
+        {!['Top 10 Whales', 'Best LONG / SHORT', 'Settings'].includes(page) && <MarketFilter market={market} setMarket={setMarket} markets={state.markets} />}
         {!online && <div className="banner">Lost connection to the server. Data below is stale; reconnecting…</div>}
         {h.ranking.stage !== 'done' && <div className="banner">Ranking: {h.ranking.stage} {h.ranking.total ? `${h.ranking.done}/${h.ranking.total}` : ''}{state.whales.length ? ' (showing previous ranking)' : ''}</div>}
         {online && state.whales.length > 0 && stale && <div className="banner">Position data is more than 2 minutes old.</div>}
         {Object.entries(h.errors).map(([k, e]) => <div className="banner" key={k}>{k}: {e.message} ({when(e.time)})</div>)}
-        <Page s={state} go={setPage} sound={sound} setSound={setSound} />
+        <Page s={forMarket(state, page === 'Top 10 Whales' ? '' : market)} go={setPage} sound={sound} setSound={setSound} />
       </main>
       <div className="toasts">{toasts.map((a) => <div className="toast" key={a.id}><b>{a.title}</b><div>{a.message}</div></div>)}</div>
     </div>
