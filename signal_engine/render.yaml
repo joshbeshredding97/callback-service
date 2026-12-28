@@ -1,0 +1,16 @@
+# Render Blueprint for the signal engine only (separate from the callback service).
+# Render: New -> Blueprint -> this repo and branch, Blueprint Path: signal_engine/render.yaml
+services:
+  - type: web
+    name: smart-money-signals
+    runtime: python
+    plan: free  # sleeps when idle and loses history; use a paid plan + disk for a real record
+    branch: claude/beautiful-shannon-uxnvv9
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m signal_engine
+    healthCheckPath: /healthz
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: DASHBOARD_PASSWORD
+        sync: false  # Render asks you for this
