@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Money Signals</title>
+<style>
+:root{--bg:#f4f4f2;--card:#fcfcfb;--ink:#0b0b0b;--mute:#52514e;--line:#e1e0d9;--series:#2a78d6;--good:#006300;--bad:#b42a2a}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0d0d;--card:#1a1a19;--ink:#fff;--mute:#c3c2b7;--line:#33332f;--series:#3987e5;--good:#2fc22f;--bad:#f06a6a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}h1{font-size:20px;margin:0}
+.mute{color:var(--mute)}.good{color:var(--good)}.bad{color:var(--bad)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:12px 0}
+.tile,.card,.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.tile b{display:block;font-size:22px}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 8px}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 12px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--series);box-shadow:0 0 0 1px var(--series)}
+.card{margin-bottom:10px}.head{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.card h2{font-size:15px;margin:4px 0 8px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:1px 12px;margin:0}dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
+a{color:var(--series)}svg{display:block;width:100%;height:160px;overflow:visible}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{text-align:left;padding:3px 6px;border-bottom:1px solid var(--line)}
+#tip{position:fixed;display:none;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;max-width:260px}
+</style></head><body><main>
+<h1>🐋 Smart Money Signals</h1>
+<div id="health" class="mute">Connecting…</div>
+<div class="tiles" id="tiles"></div>
+<div class="panel"><div class="mute" id="charttitle"></div><div id="chart"></div>
+<details id="tablebox"><summary class="mute">Table view</summary><div id="table"></div></details></div>
+<div class="filters" id="filters"></div>
+<div id="feed"></div>
+<p class="mute">Paper results only: a flat stake per signal at the price a follower could get when the alert fired. Fees are not included. Not financial advice.</p>
+</main><div id="tip"></div>
+<script>
+const $=id=>document.getElementById(id);
+// every value goes in through textContent: market titles and names are third-party text
+function el(tag,attrs={},...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs))n.setAttribute(k,v);n.append(...kids.filter(x=>x!=null));return n}
+function svg(tag,a){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const[k,v]of Object.entries(a))n.setAttribute(k,v);return n}
+const usd=v=>(v<0?'-$':'$')+Math.abs(Math.round(v)).toLocaleString();
+const signed=v=>(v>=0?'+$':'-$')+Math.abs(v).toFixed(2);
+const pct=v=>v==null?'–':Math.round(v*100)+'%';
+const cents=v=>(v*100).toFixed(1)+'¢';
+const when=t=>new Date(t*1000).toLocaleString();
+let filter='All',data=null;
+const FILTERS={All:()=>true,Open:s=>s.status==='OPEN',Won:s=>s.status==='WIN',Lost:s=>s.status==='LOSS',Buys:s=>s.side==='BUY',Sells:s=>s.side==='SELL'};
+
+function tile(label,value,sub,cls){return el('div',{class:'tile'},el('span',{class:'mute'},label),el('b',{class:cls||''},value),el('span',{class:'mute'},sub||''))}
+function renderStats(s){
+  $('tiles').replaceChildren(
+    tile('Record (W-L)',`${s.wins}-${s.losses}`,`${s.open} open, ${s.pushes} push`),
+    tile('Win rate',pct(s.win_rate),s.breakeven_rate==null?'no resolved signals yet':`break-even ${pct(s.breakeven_rate)}`),
+    tile('Realized P&L',signed(s.realized_pnl),s.roi==null?`${usd(s.stake)} per signal`:`ROI ${(s.roi*100).toFixed(1)}%`,s.realized_pnl<0?'bad':'good'),
+    tile('Open P&L',signed(s.open_pnl),'marked at mid price',s.open_pnl<0?'bad':'good'));
+}
+function renderChart(s){
+  const c=s.curve;$('charttitle').textContent=`Cumulative realized paper P&L (${usd(s.stake)} per signal)`;
+  $('tablebox').style.display=c.length?'':'none';
+  if(!c.length){$('chart').replaceChildren(el('p',{class:'mute'},'Appears once the first signal resolves.'));return}
+  const W=700,H=160,pts=[{pnl:0},...c],ys=pts.map(p=>p.pnl);
+  const lo=Math.min(0,...ys),hi=Math.max(0,...ys),span=hi-lo||1;
+  const x=i=>50+i*(W-60)/(pts.length-1),y=v=>8+(hi-v)*(H-20)/span;
+  const g=svg('svg',{viewBox:`0 0 ${W} ${H}`,preserveAspectRatio:'none',role:'img','aria-label':'Cumulative paper profit and loss'});
+  for(const v of new Set([hi,0,lo])){
+    g.append(svg('line',{x1:50,x2:W-10,y1:y(v),y2:y(v),stroke:'var(--line)','vector-effect':'non-scaling-stroke'}));
+    const t=svg('text',{x:44,y:y(v)+4,'text-anchor':'end','font-size':11,fill:'var(--mute)'});t.textContent=usd(v);g.append(t)}
+  g.append(svg('polyline',{points:pts.map((p,i)=>`${x(i)},${y(p.pnl)}`).join(' '),fill:'none',stroke:'var(--series)','stroke-width':2,'vector-effect':'non-scaling-stroke'}));
+  const dot=svg('circle',{r:4,fill:'var(--series)',stroke:'var(--card)','stroke-width':2,visibility:'hidden'});g.append(dot);
+  g.addEventListener('pointermove',e=>{
+    const r=g.getBoundingClientRect(),i=Math.max(1,Math.min(c.length,Math.round(((e.clientX-r.left)/r.width*W-50)/((W-60)/(pts.length-1))))),p=pts[i];
+    dot.setAttribute('cx',x(i));dot.setAttribute('cy',y(p.pnl));dot.setAttribute('visibility','visible');
+    const tip=$('tip');tip.replaceChildren(el('b',{},signed(p.pnl)),el('div',{},`${p.status}: ${p.market}`),el('div',{class:'mute'},when(p.t)));
+    tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-270)+'px';tip.style.top=(e.clientY+12)+'px'});
+  g.addEventListener('pointerleave',()=>{$('tip').style.display='none';dot.setAttribute('visibility','hidden')});
+  $('chart').replaceChildren(g);
+  $('table').replaceChildren(el('table',{},el('tr',{},el('th',{},'Resolved'),el('th',{},'Market'),el('th',{},'Result'),el('th',{},'Total')),
+    ...c.map(p=>el('tr',{},el('td',{},when(p.t)),el('td',{},p.market),el('td',{},p.status),el('td',{},signed(p.pnl))))));
+}
+function card(s){
+  const status={OPEN:'⏳ OPEN',WIN:'✅ WIN',LOSS:'❌ LOSS',PUSH:'➖ PUSH'}[s.status];
+  const rows=[
+    ['Outcome',s.outcome],
+    ['Whale entry',cents(s.price)],
+    ['Follower price',cents(s.follow_price)+(s.side==='SELL'?` (buy ${s.other_outcome||'the other side'})`:'')],
+    ['Wallet',el('a',{href:`https://polymarket.com/profile/${encodeURIComponent(s.wallet)}`,target:'_blank',rel:'noopener'},s.wallet)],
+    ['Amount',usd(s.usd)],
+    ['Win rate',`${pct(s.win_rate)} of ${s.resolved_markets} resolved${s.sampled?' (recent sample)':''}`],
+    ['Lifetime P&L',usd(s.lifetime_pnl)],
+    ['Confirmations',`${s.confirming} profitable whale(s), ${s.opposing} opposing`]];
+  const dl=el('dl');for(const[k,v]of rows)dl.append(el('dt',{},k),el('dd',{},v));
+  const parts=el('details',{},el('summary',{class:'mute'},'Score breakdown'),
+    el('div',{class:'mute'},Object.entries(s.score_parts).map(([k,v])=>`${k.replaceAll('_',' ')} ${v>0?'+':''}${v}`).join(' · ')));
+  return el('article',{class:'card'},
+    el('div',{class:'head'},el('span',{class:s.side==='BUY'?'good':'bad'},`${s.side==='BUY'?'▲ BUY':'▼ SELL'} ${s.outcome}`),el('span',{},`Smart Score ${s.score}/100`)),
+    el('h2',{},s.market),dl,
+    el('p',{},el('b',{},s.explanation_source==='ai'?'🧠 AI analysis: ':'🧠 Why: '),s.explanation),parts,
+    el('div',{class:'head'},el('a',{href:s.url,target:'_blank',rel:'noopener'},'Open market ↗'),
+      el('span',{class:s.pnl<0?'bad':'good'},`${status} ${signed(s.pnl)}`)),
+    el('div',{class:'mute'},when(s.created)+(s.live?' · event live':'')));
+}
+function renderFeed(){
+  $('filters').replaceChildren(...Object.keys(FILTERS).map(k=>{const b=el('button',{'aria-pressed':k===filter},k);b.onclick=()=>{filter=k;renderFeed()};return b}));
+  const list=data.signals.filter(FILTERS[filter]);
+  const open=new Set([...document.querySelectorAll('#feed details[open]')].map(d=>d.closest('article').dataset.id));
+  $('feed').replaceChildren(...(list.length?list.map(s=>{const c=card(s);c.dataset.id=s.id;if(open.has(String(s.id)))c.querySelector('details').open=true;return c}):[el('p',{class:'mute'},'No signals here yet. The filters are strict on purpose.')]));
+}
+async function refresh(){
+  try{
+    const r=await fetch('api/data');if(!r.ok)throw Error(r.status);data=await r.json();
+    const h=data.health,age=h.last_poll?Math.round(Date.now()/1000-h.last_poll):null;
+    const top=Object.entries(h.skips).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k}: ${v}`).join(' · ');
+    $('health').textContent=(h.error?`⚠ ${h.error} · `:'')+(age==null?'First scan running…':`Last scan ${age}s ago`)+` · ${h.trades_seen} fills · ${h.profiled} wallets checked, ${h.qualified} verified profitable`+(top?` · filtered out: ${top}`:'');
+    renderStats(data.stats);renderChart(data.stats);renderFeed();
+  }catch(e){$('health').textContent='⚠ Cannot reach the engine. Retrying…'}
+}
+refresh();setInterval(refresh,5000);
+</script></body></html>
