@@ -2,15 +2,18 @@
 
 Watches every Polymarket market, checks whether each large trader is *actually* profitable,
 and publishes alerts to a web dashboard (and optionally Telegram). It grades every alert.
-It only reads public data: no wallet, no private key, no order placement.
+It also has a **copy trader** that follows three wallets, in paper mode by default.
 
 ## Run
 
 Python 3.10+, no packages required. From the repository root:
 
-    python -m signal_engine                  # dashboard on http://127.0.0.1:8080
+    python -m signal_engine                  # signals on http://127.0.0.1:8080, copy trader on /copy
     python -m signal_engine wallet 0xABC...  # why a wallet does or does not qualify
-    python -m unittest signal_engine.tests.test_core
+    python -m unittest discover -s signal_engine/tests -t .
+
+Copy-trader limits are in `config.py` (`BANKROLL`, `MAX_TRADE_USD`, `MAX_OPEN_POSITIONS`,
+`MAX_DAILY_LOSS`, …) and can be overridden by environment variables.
 
 | Optional | How |
 |---|---|
@@ -20,6 +23,61 @@ Python 3.10+, no packages required. From the repository root:
 
 It must run continuously, so use an always-on host with a persistent disk and point `DB_PATH`
 at it; otherwise the track record is lost on redeploy. Run one instance only.
+
+## Copy trader
+
+Open http://127.0.0.1:8080/copy. Paper trading starts by itself; no account is needed.
+
+**Read first: location.** Polymarket does not accept new orders from a list of countries that
+includes the **United States**, the UK, Canada's larger provinces, Australia, France and Germany
+(docs.polymarket.com, "Geographic Restrictions"). Live mode asks Polymarket whether this machine
+is blocked and stays off if it is, or if the check fails. Do not work around it with a VPN or a
+server elsewhere: that breaks Polymarket's terms and can leave your money stuck. Paper mode works
+anywhere.
+
+### What it does
+
+* Picks three wallets from Polymarket's profit leaderboards that pass the whale checks below and
+  have traded in the last 3 days (or enter your own). It may take a few minutes, and if fewer than
+  three pass, it keeps looking every hour.
+* Polls their trades every 5 seconds. Trades made before it started following are never copied.
+* **Buys:** skipped if older than 2 minutes, under $50, outside 8c-90c, or now more than 4c worse
+  than the leader paid. One position per market.
+* **Sells:** sells the same fraction the leader sold. It also exits if the leader no longer holds
+  the shares (merged, or sold while the bot was off).
+* **Limits:** $100 bankroll, $5 per trade including fees, 5 open positions, $10 daily loss
+  (UTC day, open positions marked at the best bid). Hitting it sells everything and stops buying
+  until the next day. A fast market can fill those sales below the mark, so a day's loss can end
+  up larger than $10.
+* **Orders** are fill-and-kill, recorded before they are sent, never resent, and counted only
+  from the account's own trade records. A partial sell is retried; a partial buy is kept as is.
+  While any order is unverified, no new buys are made.
+* **Emergency stop** blocks every new order and survives restarts. It leaves positions open;
+  "Stop and sell everything" also closes them.
+
+Paper fills walk the real order book and include fees, but assume your order would not have
+moved the price or lost a race to a faster copier. Expect live results to be worse.
+
+### Going live (only where Polymarket allows it)
+
+1. `pip install -r signal_engine/requirements-live.txt` (Python 3.11+).
+2. You need a Polymarket **Deposit Wallet** account owned by a browser wallet, with pUSD in it
+   and at least one trade already placed on polymarket.com.
+3. On `/copy`, enter the account address, then a Relayer API key, and sign the approval in your
+   browser wallet. This creates a trade-only **Session Key** that cannot withdraw. It is stored in
+   `session_key.json` (readable only by you). Anyone who gets that file can trade your account,
+   so do not copy or upload it.
+4. Type `ENABLE LIVE TRADING`. The approval lasts across restarts until you press "Back to paper".
+
+Not supported: email/Google (Magic) logins, which cannot sign from a browser wallet, and legacy
+Proxy or Safe wallets. Neither a seed phrase nor the owner's private key is ever requested.
+Winnings from resolved markets must be redeemed on polymarket.com.
+
+The live path has been run against the official SDK with a simulated exchange, **not with a real
+account**. Start by watching the first few orders.
+
+It only trades while the program is running. Run one instance, on a machine that does not sleep.
+Keep it on 127.0.0.1; if you expose it, set `DASHBOARD_PASSWORD` and use HTTPS.
 
 ## How a signal is produced
 

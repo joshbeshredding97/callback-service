@@ -1,0 +1,1 @@
+polymarket-client==0.24.0

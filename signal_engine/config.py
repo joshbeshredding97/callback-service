@@ -48,3 +48,16 @@ DASHBOARD_PASSWORD = os.environ.get("DASHBOARD_PASSWORD", "")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
 AI_MODEL = os.environ.get("AI_MODEL") or "claude-opus-5-6"
+
+# Copy trader. Risk limits apply to paper and live alike.
+BANKROLL = _num("BANKROLL", 100.0)
+MAX_TRADE_USD = _num("MAX_TRADE_USD", 5.0)        # per buy, fees included
+MAX_OPEN_POSITIONS = _num("MAX_OPEN_POSITIONS", 5)
+MAX_DAILY_LOSS = _num("MAX_DAILY_LOSS", 10.0)     # per UTC day, open positions marked at best bid
+LEADER_COUNT = 3
+COPY_POLL_SECONDS = _num("COPY_POLL_SECONDS", 5)
+MAX_COPY_AGE_SEC = _num("MAX_COPY_AGE_SEC", 120)  # buys older than this are not copied
+MIN_LEADER_USD = _num("MIN_LEADER_USD", 50.0)     # ignore dust buys by a leader
+SELL_SLIPPAGE = _num("SELL_SLIPPAGE", 0.05)       # how far below the best bid an exit may fill
+COPY_DB_PATH = os.environ.get("COPY_DB_PATH") or "copytrader.db"
+SESSION_FILE = os.environ.get("SESSION_FILE") or "session_key.json"

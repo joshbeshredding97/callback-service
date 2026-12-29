@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Copy Trader</title>
+<style>
+:root{--bg:#f4f4f2;--card:#fcfcfb;--ink:#0b0b0b;--mute:#52514e;--line:#e1e0d9;--series:#2a78d6;--good:#006300;--bad:#b42a2a}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0d0d;--card:#1a1a19;--ink:#fff;--mute:#c3c2b7;--line:#33332f;--series:#3987e5;--good:#2fc22f;--bad:#f06a6a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 8px}
+.mute{color:var(--mute)}.good{color:var(--good)}.bad{color:var(--bad)}a{color:var(--series)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
+.tile,.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.tile b{display:block;font-size:22px}.panel{margin-bottom:10px;overflow-x:auto}
+button,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+input{width:100%;margin:3px 0}button{cursor:pointer;margin:3px 6px 3px 0}
+.stop{background:#b42a2a;border-color:#b42a2a;color:#fff;font-weight:700;font-size:17px;width:100%;padding:14px;margin:0 0 6px}
+.badge{border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-weight:700}.live{background:#b42a2a;color:#fff;border-color:#b42a2a}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+</style></head><body><main>
+<h1>Copy Trader <span id="mode" class="badge">…</span></h1>
+<p><a href="/">← Signals</a></p>
+<div id="health" class="mute">Connecting…</div>
+<div id="alert" class="bad" role="alert"></div>
+<button class="stop" id="stop">■ EMERGENCY STOP</button>
+<button id="sellall">Stop and sell everything</button><button id="resume">Resume</button>
+<div class="tiles" id="tiles"></div>
+
+<div class="panel"><h2>Open positions</h2><div id="positions"></div></div>
+
+<div class="panel"><h2>Wallets being copied</h2><div id="leaders"></div>
+<details><summary class="mute">Choose wallets yourself</summary>
+<input id="l1" placeholder="0x… wallet 1"><input id="l2" placeholder="0x… wallet 2"><input id="l3" placeholder="0x… wallet 3">
+<button id="saveleaders">Copy these</button><button id="auto">Pick the top 3 automatically</button></details></div>
+
+<div class="panel"><h2>Connect your Polymarket account</h2>
+<p class="mute">Not needed for paper trading. Never type a seed phrase or private key here; nothing on this page asks for one.</p>
+<label>Your Polymarket wallet address (profile menu on polymarket.com)<input id="wallet" placeholder="0x…" autocomplete="off"></label>
+<button id="savewallet">Save address</button>
+<div id="conn" class="mute"></div>
+<details><summary>Authorize a trade-only session key</summary>
+<p class="mute">Your browser wallet (MetaMask, Rabby…) that owns the account signs one approval. The new key can place orders but cannot withdraw, and expires in about 180 days. Needs a Deposit Wallet account and a Relayer API key (polymarket.com → Settings → API Keys). The relayer key is used once and not saved.</p>
+<input id="relayer" type="password" placeholder="Relayer API key" autocomplete="off">
+<button id="connect">Sign with browser wallet</button><button id="disconnect">Delete session key</button></details></div>
+
+<div class="panel"><h2>Live trading</h2>
+<p class="mute">Off until you approve it. Live orders spend real money and can lose all of it. It is refused if Polymarket blocks this location.</p>
+<input id="phrase" autocomplete="off"><button id="golive">Enable live trading</button><button id="gopaper">Back to paper</button></div>
+
+<div class="panel"><h2>Recent orders</h2><div id="orders"></div></div>
+<div class="panel"><h2>Activity</h2><div id="events"></div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// every value goes in through textContent: market titles and names are third-party text
+function el(tag,attrs={},...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs))n.setAttribute(k,v);n.append(...kids.filter(x=>x!=null));return n}
+const money=v=>(v<0?'-$':'$')+Math.abs(v).toFixed(2);
+const when=t=>new Date(t*1000).toLocaleTimeString();
+function table(head,rows,empty){return rows.length?el('table',{},el('tr',{},...head.map(h=>el('th',{},h))),...rows.map(r=>el('tr',{},...r.map(c=>el('td',{},c))))):el('p',{class:'mute'},empty)}
+async function post(action,body={}){
+  const r=await fetch('api/copy/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Copybot':'1'},body:JSON.stringify(body)});
+  const out=await r.json().catch(()=>({problems:['server error']}));
+  if(!r.ok)throw Error((out.problems||[r.status]).join('; '));
+  return out;
+}
+function act(id,fn){$(id).onclick=async()=>{$('alert').textContent='';try{await fn()}catch(e){$('alert').textContent='⚠ '+e.message}refresh()}}
+act('stop',()=>post('stop'));
+act('sellall',async()=>{if(confirm('Stop copying and sell all open positions at market?'))await post('stop',{sell_all:true})});
+act('resume',()=>post('resume'));
+act('savewallet',()=>post('wallet',{wallet:$('wallet').value}));
+act('saveleaders',()=>post('leaders',{wallets:[$('l1').value,$('l2').value,$('l3').value]}));
+act('auto',()=>post('leaders',{wallets:[]}));
+act('golive',async()=>{await post('live',{phrase:$('phrase').value});$('phrase').value=''});
+act('gopaper',()=>post('paper'));
+act('disconnect',async()=>{if(confirm('Delete the session key from this computer?'))await post('disconnect')});
+act('connect',async()=>{
+  if(!window.ethereum)throw Error('No browser wallet found in this browser');
+  const [owner]=await ethereum.request({method:'eth_requestAccounts'});
+  const req=await post('connect/prepare',{wallet:$('wallet').value,owner,relayer_key:$('relayer').value});
+  $('relayer').value='';
+  await ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x'+req.chain_id.toString(16)}]});
+  const signature=await ethereum.request({method:'eth_signTypedData_v4',params:[owner,JSON.stringify(req.typed_data)]});
+  $('conn').textContent='Waiting for Polymarket to confirm…';
+  await post('connect/submit',{id:req.id,signature});
+});
+let walletFilled=false;
+async function refresh(){
+  let s;
+  try{const r=await fetch('api/copy');if(!r.ok)throw Error();s=await r.json()}catch(e){$('health').textContent='⚠ Cannot reach the bot. Is it still running?';return}
+  $('mode').textContent=s.mode==='live'?'LIVE':'PAPER';$('mode').className='badge'+(s.mode==='live'?' live':'');
+  const h=s.health,age=h.last_cycle?Math.round(Date.now()/1000-h.last_cycle):null;
+  const state=s.stopped?(s.flatten?'STOPPED, selling everything':'STOPPED: no orders are being sent'):s.halted?'Daily loss limit reached: no new buys today':h.selecting?'Choosing wallets (can take a few minutes)':'Running';
+  $('health').textContent=state+(age==null?'':` · checked ${age}s ago`)+(h.error?` · ⚠ ${h.error}`:'');
+  const L=s.limits;
+  $('tiles').replaceChildren(...[
+    ['Equity',money(s.equity),`bankroll ${money(L.bankroll)}`],
+    ['Cash',money(s.cash),`max ${money(L.max_trade)} per trade`],
+    ['Today',money(s.day_pnl),`stops at -${money(L.max_daily_loss)}`,s.day_pnl<0?'bad':'good'],
+    ['Positions',`${s.positions.length} / ${L.max_positions}`,`realized ${money(s.realized)}`]
+  ].map(([a,b,c,cls])=>el('div',{class:'tile'},el('span',{class:'mute'},a),el('b',{class:cls||''},b),el('span',{class:'mute'},c))));
+  $('positions').replaceChildren(table(['Market','Outcome','Shares','Cost','Value','P&L'],
+    s.positions.map(p=>[p.title,p.outcome,p.shares.toFixed(2),money(p.cost),money(p.value),el('span',{class:p.value<p.cost?'bad':'good'},money(p.value-p.cost))]),'None open.'));
+  $('leaders').replaceChildren(table(['Wallet','How chosen','Record'],
+    s.leaders.map(w=>[el('a',{href:'https://polymarket.com/profile/'+encodeURIComponent(w.wallet),target:'_blank',rel:'noopener'},w.wallet),w.source,w.win_rate==null?'not checked':`${Math.round(w.win_rate*100)}% wins, $${Math.round(w.lifetime_pnl).toLocaleString()} lifetime`]),'None yet.'));
+  const c=s.connection;
+  $('conn').textContent=c?`Session key ${c.session_address} for ${c.wallet}: ${c.expired?'EXPIRED':'expires '+new Date(c.expires*1000).toLocaleDateString()}`:'No session key.';
+  if(!walletFilled&&s.wallet){$('wallet').value=s.wallet;walletFilled=true}
+  $('phrase').placeholder='Type '+s.live_phrase;
+  $('orders').replaceChildren(table(['Time','Side','Market','Result','Shares','USD'],
+    s.orders.map(o=>[when(o.created),o.side,`${o.outcome} | ${o.title}`,(o.status==='done'?o.result:o.status)+(o.note?` (${o.note})`:''),o.shares.toFixed(2),money(o.usd)]),'No orders yet.'));
+  $('events').replaceChildren(table(['Time','What happened'],s.events.map(e=>[when(e.ts),e.text]),'Nothing yet.'));
+}
+refresh();setInterval(refresh,3000);
+</script></body></html>
