@@ -2,7 +2,8 @@
 
 ## Data
 Resolved BTC 5-minute markets 2026-11-14 to 2026-12-28 (UTC), every public taker trade
-in them, and every Coinbase BTC-USD trade. 29 Dec onward is excluded because results
+in them, and Binance BTC/USDT 1-second bars and aggregated trades (changed from Coinbase
+before any result: its public rate limit made 45 days impractical). 29 Dec onward is excluded because results
 from those days were already looked at while building the bot.
 
 | Block | Days | Use |

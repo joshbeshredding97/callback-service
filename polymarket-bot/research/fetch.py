@@ -1,5 +1,5 @@
 """Download real history: resolved BTC 5-minute markets, every public trade in
-them (with wallet), and every Coinbase BTC-USD trade, aggregated per second.
+them (with wallet), and Binance BTC/USDT per second (price, taker buy/sell volume, large sweeps).
 
 Usage: python -m research.fetch --start 2026-11-14 --end 2026-12-29
 Resumable: finished files are skipped.
@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
+import io
 import json
 import time
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,7 +21,8 @@ import numpy as np
 
 GAMMA = "https://gamma-api.polymarket.com"
 DATA = "https://data-api.polymarket.com"
-COINBASE = "https://api.exchange.coinbase.com"
+# data.binance.vision is served from this public bucket.
+BINANCE_FILES = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
 LARGE_USD = 100_000
 
 
@@ -121,80 +125,85 @@ async def fetch_all_trades(client, out: Path, markets: list[dict]) -> None:
             if done % 500 == 0:
                 print(f"polymarket {done}/{len(markets)}", flush=True)
 
-    await asyncio.gather(*(worker() for _ in range(12)))
+    await asyncio.gather(*(worker() for _ in range(28)))
     print("polymarket complete", flush=True)
 
 
-# ----- Coinbase -----
-def parse_time(text: str) -> float:
-    return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+# ----- Binance BTC/USDT -----
+async def download(client, url: str, attempts: int = 5) -> bytes:
+    for attempt in range(attempts):
+        try:
+            r = await client.get(url, timeout=120)
+            r.raise_for_status()
+            return r.content
+        except (httpx.TransportError, httpx.HTTPStatusError):
+            if attempt == attempts - 1:
+                raise
+            await asyncio.sleep(2 ** attempt)
 
 
-async def trade_at(client, limiter, trade_id: int) -> dict:
-    return (await get(client, limiter, f"{COINBASE}/products/BTC-USD/trades",
-                      {"limit": 1, "after": trade_id + 1}))[0]
+async def binance_file(client, kind: str, day: str) -> bytes:
+    """One daily zip from Binance's public data bucket, checksum verified."""
+    folder = f"klines/BTCUSDT/1s/BTCUSDT-1s-{day}" if kind == "klines" else f"aggTrades/BTCUSDT/BTCUSDT-aggTrades-{day}"
+    url = f"{BINANCE_FILES}/data/spot/daily/{folder}.zip"
+    blob = await download(client, url)
+    expected = (await download(client, url + ".CHECKSUM")).split()[0].decode()
+    if hashlib.sha256(blob).hexdigest() != expected:
+        raise RuntimeError(f"checksum mismatch for {url}")
+    return blob
 
 
-async def first_id_at(client, limiter, ts: float, latest: int) -> int:
-    low, high = latest - 150_000_000, latest
-    while high - low > 1000:
-        mid = (low + high) // 2
-        if parse_time((await trade_at(client, limiter, mid))["time"]) < ts:
-            low = mid
-        else:
-            high = mid
-    return low
+def csv_rows(blob: bytes, columns: tuple[int, ...]) -> np.ndarray:
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        with archive.open(archive.namelist()[0]) as handle:
+            text = io.TextIOWrapper(handle)
+            rows = [[line[i] for i in columns] for line in (l.rstrip("\n").split(",") for l in text)
+                    if line[0][0].isdigit()]
+    return np.array(rows)
 
 
-async def fetch_chunk(client, limiter, out: Path, low: int, size: int) -> None:
-    """All trades with low <= trade_id < low+size, reduced to per-second rows."""
-    path = out / "coinbase" / f"{low}.npz"
-    if path.exists():
-        return
-    seconds: dict[int, list] = {}  # second -> [last_id, price, buy_btc, sell_btc]
-    cursor = low + size
-    while cursor > low:
-        rows = await get(client, limiter, f"{COINBASE}/products/BTC-USD/trades", {"limit": 1000, "after": cursor})
-        if not rows:
-            break
-        for t in rows:
-            if t["trade_id"] < low:
-                continue
-            second = int(parse_time(t["time"]))
-            row = seconds.setdefault(second, [0, 0.0, 0.0, 0.0])
-            if t["trade_id"] > row[0]:
-                row[0], row[1] = t["trade_id"], float(t["price"])
-            # Coinbase reports the maker side: "sell" means the taker bought.
-            row[2 if t["side"] == "sell" else 3] += float(t["size"])
-        cursor = rows[-1]["trade_id"]
-    keys = sorted(seconds)
-    np.savez(path, second=np.array(keys, dtype=np.int64),
-             price=np.array([seconds[k][1] for k in keys]),
-             buy=np.array([seconds[k][2] for k in keys], dtype=np.float32),
-             sell=np.array([seconds[k][3] for k in keys], dtype=np.float32))
+def seconds_of(stamps: np.ndarray) -> np.ndarray:
+    """Binance spot files use microseconds (milliseconds before 2025)."""
+    values = stamps.astype(np.int64)
+    return values // (1_000_000 if values[0] > 10**14 else 1_000)
 
 
-async def fetch_coinbase(client, out: Path, start: int, end: int) -> None:
-    (out / "coinbase").mkdir(exist_ok=True)
-    limiter = Limiter(9)
-    latest = (await get(client, limiter, f"{COINBASE}/products/BTC-USD/trades", {"limit": 1}))[0]["trade_id"]
-    size = 100_000
-    first = (await first_id_at(client, limiter, start - 7200, latest)) // size * size
-    last = (await first_id_at(client, limiter, end + 600, latest)) // size * size + size
-    queue = list(range(first, last, size))
-    total, done = len(queue), 0
-    print(f"coinbase: {total} chunks of {size} trades", flush=True)
+def reduce_day(klines: bytes, trades: bytes, path: Path) -> None:
+    k = csv_rows(klines, (0, 4, 5, 9))  # open time, close, volume, taker buy volume
+    second, volume, buy = seconds_of(k[:, 0]), k[:, 2].astype(float), k[:, 3].astype(float)
+    # Large sweeps: aggressive volume in one second and direction worth at least LARGE_USD.
+    t = csv_rows(trades, (1, 2, 5, 6))  # price, quantity, time, buyer-is-maker
+    usd = t[:, 0].astype(float) * t[:, 1].astype(float)
+    when, taker_buy = seconds_of(t[:, 2]), np.char.lower(t[:, 3].astype(str)) != "true"
+    large = {True: np.zeros(len(second)), False: np.zeros(len(second))}
+    for side in (True, False):
+        mask = taker_buy == side
+        unique, inverse = np.unique(when[mask], return_inverse=True)
+        total = np.bincount(inverse, weights=usd[mask])
+        index = np.searchsorted(second, unique)
+        ok = (total >= LARGE_USD) & (index < len(second))
+        large[side][index[ok]] = total[ok]
+    np.savez(path, second=second, price=k[:, 1].astype(float), buy=buy.astype(np.float32),
+             sell=(volume - buy).astype(np.float32), large_buy=large[True].astype(np.float32),
+             large_sell=large[False].astype(np.float32))
 
-    async def worker():
-        nonlocal done
-        while queue:
-            await fetch_chunk(client, limiter, out, queue.pop(), size)
-            done += 1
-            if done % 25 == 0:
-                print(f"coinbase {done}/{total}", flush=True)
 
-    await asyncio.gather(*(worker() for _ in range(8)))
-    print("coinbase complete", flush=True)
+async def fetch_binance(client, out: Path, start: int, end: int) -> None:
+    (out / "btc").mkdir(exist_ok=True)
+    gate = asyncio.Semaphore(4)
+
+    async def one(day_start: int):
+        day = datetime.fromtimestamp(day_start, timezone.utc).strftime("%Y-%m-%d")
+        path = out / "btc" / f"{day}.npz"
+        if path.exists():
+            return
+        async with gate:
+            klines, trades = await binance_file(client, "klines", day), await binance_file(client, "aggTrades", day)
+            await asyncio.to_thread(reduce_day, klines, trades, path)
+            print(f"binance {day}", flush=True)
+
+    await asyncio.gather(*(one(d) for d in range(start - 86400, end + 86400, 86400)))
+    print("binance complete", flush=True)
 
 
 async def main() -> None:
@@ -206,10 +215,10 @@ async def main() -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     start, end = epoch(args.start), epoch(args.end)
-    async with httpx.AsyncClient(timeout=30, limits=httpx.Limits(max_connections=30)) as client:
+    async with httpx.AsyncClient(timeout=30, limits=httpx.Limits(max_connections=40)) as client:
         markets = await fetch_markets(client, out, start, end)
         print(f"{len(markets)} resolved markets", flush=True)
-        await asyncio.gather(fetch_all_trades(client, out, markets), fetch_coinbase(client, out, start, end))
+        await asyncio.gather(fetch_all_trades(client, out, markets), fetch_binance(client, out, start, end))
 
 
 if __name__ == "__main__":
