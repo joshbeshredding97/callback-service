@@ -126,8 +126,8 @@ already did.
 * Order-book depth history does not exist, so book signals are off by default.
 * Fill simulation uses printed trades. Real queue position and your own market impact are unknown.
 * Trade timestamps are block times, a median 0.75s later than the live feed.
-* 45 days is one market regime. BTC ranged roughly 44,000 to 86,000 within reach of this
-  data, but the ten test days are a small sample.
+* The data covers 45 days (BTC between $40,862 and $68,446), and the ten test days
+  are a small sample. Another period could behave differently.
 * A replay of 300 test markets through the live engine matched the research code's entry
   decision 98% of the time.
 
