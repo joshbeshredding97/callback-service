@@ -109,9 +109,10 @@ def test_pnl_round_trip_with_taker_fee(paper):
     set_book(books, market.up_id, 0.60, 0.62, clock.now)
     sell = OrderRequest(market, "UP", "SELL", 0.60, 10, "exit", post_only=False)
     assert run(broker.submit(sell))["status"] == "FILLED"
-    fee = 10 * 0.05 * 0.6 * 0.4
-    assert ledger.stats()["total_pnl"] == pytest.approx(1.0 - fee)
-    assert ledger.cash(0) == pytest.approx(101.0 - fee)
+    paid = 0.595  # the 0.60 bid less half a cent of slippage
+    fee = 10 * 0.05 * paid * (1 - paid)
+    assert ledger.stats()["total_pnl"] == pytest.approx(10 * paid - 5.0 - fee, abs=1e-4)
+    assert ledger.cash(0) == pytest.approx(100.0 + 10 * paid - 5.0 - fee, abs=1e-4)
     assert ledger.open_positions() == []
     assert ledger.stats()["win_rate"] == 1.0
 

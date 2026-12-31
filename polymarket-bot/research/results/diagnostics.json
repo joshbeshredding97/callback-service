@@ -1,0 +1,982 @@
+{
+ "whale_edge": {
+  "train": {
+   "smart120@60s": {
+    "markets": 3571,
+    "edge": -0.0127,
+    "t": -1.74
+   },
+   "smart120@150s": {
+    "markets": 4673,
+    "edge": 0.002,
+    "t": 0.39
+   },
+   "smart120@240s": {
+    "markets": 4923,
+    "edge": 0.0015,
+    "t": 0.45
+   },
+   "poly_large60@60s": {
+    "markets": 1297,
+    "edge": -0.0022,
+    "t": -0.18
+   },
+   "poly_large60@150s": {
+    "markets": 1896,
+    "edge": 0.0062,
+    "t": 0.87
+   },
+   "poly_large60@240s": {
+    "markets": 3178,
+    "edge": 0.0022,
+    "t": 0.66
+   },
+   "poly_large120@60s": {
+    "markets": 1675,
+    "edge": 0.0026,
+    "t": 0.23
+   },
+   "poly_large120@150s": {
+    "markets": 2695,
+    "edge": 0.0,
+    "t": 0.0
+   },
+   "poly_large120@240s": {
+    "markets": 3899,
+    "edge": 0.0021,
+    "t": 0.64
+   },
+   "btc_large@60s": {
+    "markets": 4374,
+    "edge": -0.005,
+    "t": -0.73
+   },
+   "btc_large@150s": {
+    "markets": 4336,
+    "edge": -0.01,
+    "t": -1.78
+   },
+   "btc_large@240s": {
+    "markets": 4052,
+    "edge": 0.0081,
+    "t": 2.12
+   },
+   "pressure_poly@60s": {
+    "markets": 637,
+    "edge": -0.0268,
+    "t": -1.7
+   },
+   "pressure_poly@150s": {
+    "markets": 2138,
+    "edge": 0.0057,
+    "t": 0.98
+   },
+   "pressure_poly@240s": {
+    "markets": 2857,
+    "edge": -0.0015,
+    "t": -0.49
+   }
+  },
+  "validation": {
+   "smart120@60s": {
+    "markets": 1823,
+    "edge": -0.0053,
+    "t": -0.52
+   },
+   "smart120@150s": {
+    "markets": 2370,
+    "edge": 0.0043,
+    "t": 0.59
+   },
+   "smart120@240s": {
+    "markets": 2551,
+    "edge": 0.0065,
+    "t": 1.43
+   },
+   "poly_large60@60s": {
+    "markets": 930,
+    "edge": 0.0147,
+    "t": 1.02
+   },
+   "poly_large60@150s": {
+    "markets": 1096,
+    "edge": -0.0123,
+    "t": -1.22
+   },
+   "poly_large60@240s": {
+    "markets": 1749,
+    "edge": 0.0031,
+    "t": 0.65
+   },
+   "poly_large120@60s": {
+    "markets": 1128,
+    "edge": 0.0068,
+    "t": 0.52
+   },
+   "poly_large120@150s": {
+    "markets": 1546,
+    "edge": 0.0013,
+    "t": 0.15
+   },
+   "poly_large120@240s": {
+    "markets": 2108,
+    "edge": 0.0009,
+    "t": 0.21
+   },
+   "btc_large@60s": {
+    "markets": 1978,
+    "edge": -0.0151,
+    "t": -1.52
+   },
+   "btc_large@150s": {
+    "markets": 1974,
+    "edge": -0.0144,
+    "t": -1.75
+   },
+   "btc_large@240s": {
+    "markets": 1912,
+    "edge": 0.0047,
+    "t": 0.87
+   },
+   "pressure_poly@60s": {
+    "markets": 410,
+    "edge": 0.0263,
+    "t": 1.37
+   },
+   "pressure_poly@150s": {
+    "markets": 1151,
+    "edge": 0.0078,
+    "t": 0.94
+   },
+   "pressure_poly@240s": {
+    "markets": 1456,
+    "edge": 0.0051,
+    "t": 1.22
+   }
+  },
+  "test": {
+   "smart120@60s": {
+    "markets": 1884,
+    "edge": -0.0098,
+    "t": -0.98
+   },
+   "smart120@150s": {
+    "markets": 2394,
+    "edge": 0.0091,
+    "t": 1.24
+   },
+   "smart120@240s": {
+    "markets": 2666,
+    "edge": 0.0043,
+    "t": 0.95
+   },
+   "poly_large60@60s": {
+    "markets": 1064,
+    "edge": 0.0294,
+    "t": 2.18
+   },
+   "poly_large60@150s": {
+    "markets": 1092,
+    "edge": 0.0003,
+    "t": 0.03
+   },
+   "poly_large60@240s": {
+    "markets": 1924,
+    "edge": -0.0044,
+    "t": -0.92
+   },
+   "poly_large120@60s": {
+    "markets": 1259,
+    "edge": 0.0204,
+    "t": 1.64
+   },
+   "poly_large120@150s": {
+    "markets": 1585,
+    "edge": -0.005,
+    "t": -0.56
+   },
+   "poly_large120@240s": {
+    "markets": 2190,
+    "edge": -0.0042,
+    "t": -0.92
+   },
+   "btc_large@60s": {
+    "markets": 1853,
+    "edge": 0.0006,
+    "t": 0.06
+   },
+   "btc_large@150s": {
+    "markets": 1854,
+    "edge": 0.005,
+    "t": 0.59
+   },
+   "btc_large@240s": {
+    "markets": 1762,
+    "edge": 0.003,
+    "t": 0.53
+   },
+   "pressure_poly@60s": {
+    "markets": 411,
+    "edge": 0.0229,
+    "t": 1.17
+   },
+   "pressure_poly@150s": {
+    "markets": 1049,
+    "edge": 0.0165,
+    "t": 1.98
+   },
+   "pressure_poly@240s": {
+    "markets": 1460,
+    "edge": 0.0055,
+    "t": 1.39
+   }
+  }
+ },
+ "maker_vs_taker_validation": {
+  "pairs": 104,
+  "taker_better": 91,
+  "median_taker_minus_maker": 0.2237
+ },
+ "by_block": {
+  "train": {
+   "previous bot settings": {
+    "trades": 2078,
+    "orders": 3350,
+    "fill_rate": 0.62,
+    "partial_fills": 47,
+    "win_rate": 0.4591,
+    "profit_factor": 0.504,
+    "net": -888.03,
+    "fees": 0.0,
+    "max_drawdown": 891.66,
+    "avg_win": 0.944,
+    "avg_loss": -1.592,
+    "mean": -0.4273,
+    "se": 0.0311,
+    "score": -0.4585,
+    "avg_entry": 0.568,
+    "ci95": [
+     -0.4817,
+     -0.3764
+    ],
+    "days": 20,
+    "profitable_days": 0
+   },
+   "late favourite 0.9": {
+    "trades": 423,
+    "orders": 1068,
+    "fill_rate": 0.396,
+    "partial_fills": 12,
+    "win_rate": 0.8936,
+    "profit_factor": 0.767,
+    "net": -38.28,
+    "fees": 7.08,
+    "max_drawdown": 50.77,
+    "avg_win": 0.334,
+    "avg_loss": -3.658,
+    "mean": -0.0905,
+    "se": 0.0671,
+    "score": -0.1576,
+    "avg_entry": 0.907,
+    "ci95": [
+     -0.219,
+     0.032
+    ],
+    "days": 20,
+    "profitable_days": 8
+   },
+   "baseline: favourite at 240s": {
+    "trades": 1071,
+    "orders": 1770,
+    "fill_rate": 0.605,
+    "partial_fills": 18,
+    "win_rate": 0.6573,
+    "profit_factor": 0.878,
+    "net": -171.81,
+    "fees": 67.51,
+    "max_drawdown": 195.14,
+    "avg_win": 1.763,
+    "avg_loss": -3.85,
+    "mean": -0.1604,
+    "se": 0.0909,
+    "score": -0.2513,
+    "avg_entry": 0.669,
+    "ci95": [
+     -0.272,
+     -0.0405
+    ],
+    "days": 20,
+    "profitable_days": 6
+   },
+   "baseline: momentum at 70s": {
+    "trades": 3947,
+    "orders": 5430,
+    "fill_rate": 0.727,
+    "partial_fills": 131,
+    "win_rate": 0.6359,
+    "profit_factor": 0.929,
+    "net": -481.55,
+    "fees": 327.24,
+    "max_drawdown": 618.86,
+    "avg_win": 2.503,
+    "avg_loss": -4.707,
+    "mean": -0.122,
+    "se": 0.0622,
+    "score": -0.1842,
+    "avg_entry": 0.64,
+    "ci95": [
+     -0.2388,
+     0.0056
+    ],
+    "days": 20,
+    "profitable_days": 5
+   },
+   "baseline: coin flip at 150s": {
+    "trades": 3590,
+    "orders": 4538,
+    "fill_rate": 0.791,
+    "partial_fills": 181,
+    "win_rate": 0.4192,
+    "profit_factor": 0.837,
+    "net": -1402.99,
+    "fees": 405.42,
+    "max_drawdown": 1560.65,
+    "avg_win": 4.792,
+    "avg_loss": -4.132,
+    "mean": -0.3908,
+    "se": 0.1164,
+    "score": -0.5072,
+    "avg_entry": 0.434,
+    "ci95": [
+     -0.6196,
+     -0.148
+    ],
+    "days": 20,
+    "profitable_days": 4
+   },
+   "new settings": {
+    "trades": 258,
+    "orders": 575,
+    "fill_rate": 0.449,
+    "partial_fills": 9,
+    "win_rate": 0.4574,
+    "profit_factor": 0.826,
+    "net": -78.87,
+    "fees": 31.73,
+    "max_drawdown": 111.3,
+    "avg_win": 3.172,
+    "avg_loss": -3.237,
+    "mean": -0.3057,
+    "se": 0.233,
+    "score": -0.5387,
+    "avg_entry": 0.58,
+    "ci95": [
+     -0.7224,
+     0.1368
+    ],
+    "days": 20,
+    "profitable_days": 5
+   }
+  },
+  "validation": {
+   "previous bot settings": {
+    "trades": 940,
+    "orders": 1497,
+    "fill_rate": 0.628,
+    "partial_fills": 13,
+    "win_rate": 0.4287,
+    "profit_factor": 0.433,
+    "net": -487.0,
+    "fees": 0.0,
+    "max_drawdown": 490.78,
+    "avg_win": 0.921,
+    "avg_loss": -1.598,
+    "mean": -0.5181,
+    "se": 0.0457,
+    "score": -0.5638,
+    "avg_entry": 0.577,
+    "ci95": [
+     -0.6145,
+     -0.4152
+    ],
+    "days": 10,
+    "profitable_days": 0
+   },
+   "late favourite 0.9": {
+    "trades": 211,
+    "orders": 513,
+    "fill_rate": 0.411,
+    "partial_fills": 3,
+    "win_rate": 0.9289,
+    "profit_factor": 1.734,
+    "net": 35.17,
+    "fees": 3.95,
+    "max_drawdown": 13.23,
+    "avg_win": 0.424,
+    "avg_loss": -3.196,
+    "mean": 0.1667,
+    "se": 0.0792,
+    "score": 0.0874,
+    "avg_entry": 0.893,
+    "ci95": [
+     -0.0041,
+     0.2944
+    ],
+    "days": 10,
+    "profitable_days": 9
+   },
+   "baseline: favourite at 240s": {
+    "trades": 581,
+    "orders": 885,
+    "fill_rate": 0.656,
+    "partial_fills": 10,
+    "win_rate": 0.6885,
+    "profit_factor": 1.005,
+    "net": 3.58,
+    "fees": 36.66,
+    "max_drawdown": 68.7,
+    "avg_win": 1.787,
+    "avg_loss": -3.929,
+    "mean": 0.0062,
+    "se": 0.1224,
+    "score": -0.1162,
+    "avg_entry": 0.674,
+    "ci95": [
+     -0.1747,
+     0.2213
+    ],
+    "days": 10,
+    "profitable_days": 4
+   },
+   "baseline: momentum at 70s": {
+    "trades": 1933,
+    "orders": 2700,
+    "fill_rate": 0.716,
+    "partial_fills": 56,
+    "win_rate": 0.6125,
+    "profit_factor": 0.839,
+    "net": -564.15,
+    "fees": 162.82,
+    "max_drawdown": 577.69,
+    "avg_win": 2.484,
+    "avg_loss": -4.68,
+    "mean": -0.2919,
+    "se": 0.0892,
+    "score": -0.381,
+    "avg_entry": 0.631,
+    "ci95": [
+     -0.5209,
+     -0.0464
+    ],
+    "days": 10,
+    "profitable_days": 2
+   },
+   "baseline: coin flip at 150s": {
+    "trades": 1828,
+    "orders": 2304,
+    "fill_rate": 0.793,
+    "partial_fills": 96,
+    "win_rate": 0.419,
+    "profit_factor": 0.786,
+    "net": -954.88,
+    "fees": 209.46,
+    "max_drawdown": 979.64,
+    "avg_win": 4.587,
+    "avg_loss": -4.207,
+    "mean": -0.5224,
+    "se": 0.1484,
+    "score": -0.6708,
+    "avg_entry": 0.434,
+    "ci95": [
+     -0.7807,
+     -0.2362
+    ],
+    "days": 10,
+    "profitable_days": 2
+   },
+   "new settings": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.5426,
+    "profit_factor": 1.333,
+    "net": 61.14,
+    "fees": 15.66,
+    "max_drawdown": 26.63,
+    "avg_win": 3.495,
+    "avg_loss": -3.11,
+    "mean": 0.4739,
+    "se": 0.3392,
+    "score": 0.1348,
+    "avg_entry": 0.583,
+    "ci95": [
+     -0.1878,
+     0.9773
+    ],
+    "days": 10,
+    "profitable_days": 7
+   }
+  },
+  "test": {
+   "previous bot settings": {
+    "trades": 893,
+    "orders": 1290,
+    "fill_rate": 0.692,
+    "partial_fills": 17,
+    "win_rate": 0.4602,
+    "profit_factor": 0.48,
+    "net": -409.9,
+    "fees": 0.0,
+    "max_drawdown": 412.74,
+    "avg_win": 0.92,
+    "avg_loss": -1.635,
+    "mean": -0.459,
+    "se": 0.0482,
+    "score": -0.5072,
+    "avg_entry": 0.572,
+    "ci95": [
+     -0.547,
+     -0.3832
+    ],
+    "days": 10,
+    "profitable_days": 0
+   },
+   "late favourite 0.9": {
+    "trades": 241,
+    "orders": 528,
+    "fill_rate": 0.456,
+    "partial_fills": 8,
+    "win_rate": 0.9087,
+    "profit_factor": 1.269,
+    "net": 15.39,
+    "fees": 3.89,
+    "max_drawdown": 10.23,
+    "avg_win": 0.331,
+    "avg_loss": -2.598,
+    "mean": 0.0639,
+    "se": 0.0703,
+    "score": -0.0065,
+    "avg_entry": 0.892,
+    "ci95": [
+     -0.0151,
+     0.1627
+    ],
+    "days": 10,
+    "profitable_days": 5
+   },
+   "baseline: favourite at 240s": {
+    "trades": 600,
+    "orders": 954,
+    "fill_rate": 0.629,
+    "partial_fills": 9,
+    "win_rate": 0.6683,
+    "profit_factor": 1.095,
+    "net": 69.54,
+    "fees": 38.21,
+    "max_drawdown": 42.73,
+    "avg_win": 1.99,
+    "avg_loss": -3.661,
+    "mean": 0.1159,
+    "se": 0.1241,
+    "score": -0.0082,
+    "avg_entry": 0.647,
+    "ci95": [
+     -0.0104,
+     0.2425
+    ],
+    "days": 10,
+    "profitable_days": 6
+   },
+   "baseline: momentum at 70s": {
+    "trades": 2067,
+    "orders": 2732,
+    "fill_rate": 0.757,
+    "partial_fills": 74,
+    "win_rate": 0.628,
+    "profit_factor": 0.948,
+    "net": -184.32,
+    "fees": 174.96,
+    "max_drawdown": 348.49,
+    "avg_win": 2.609,
+    "avg_loss": -4.644,
+    "mean": -0.0892,
+    "se": 0.0865,
+    "score": -0.1756,
+    "avg_entry": 0.625,
+    "ci95": [
+     -0.2182,
+     0.0507
+    ],
+    "days": 10,
+    "profitable_days": 3
+   },
+   "baseline: coin flip at 150s": {
+    "trades": 1870,
+    "orders": 2327,
+    "fill_rate": 0.804,
+    "partial_fills": 72,
+    "win_rate": 0.438,
+    "profit_factor": 0.895,
+    "net": -459.3,
+    "fees": 209.67,
+    "max_drawdown": 538.27,
+    "avg_win": 4.78,
+    "avg_loss": -4.162,
+    "mean": -0.2456,
+    "se": 0.1687,
+    "score": -0.4143,
+    "avg_entry": 0.441,
+    "ci95": [
+     -0.6015,
+     0.1238
+    ],
+    "days": 10,
+    "profitable_days": 3
+   },
+   "new settings": {
+    "trades": 126,
+    "orders": 237,
+    "fill_rate": 0.532,
+    "partial_fills": 4,
+    "win_rate": 0.4286,
+    "profit_factor": 0.804,
+    "net": -40.65,
+    "fees": 15.83,
+    "max_drawdown": 53.21,
+    "avg_win": 3.095,
+    "avg_loss": -2.886,
+    "mean": -0.3226,
+    "se": 0.2977,
+    "score": -0.6203,
+    "avg_entry": 0.599,
+    "ci95": [
+     -0.7892,
+     0.0881
+    ],
+    "days": 10,
+    "profitable_days": 3
+   }
+  }
+ },
+ "steps": {
+  "1 previous settings": {
+   "train": {
+    "trades": 2078,
+    "orders": 3350,
+    "fill_rate": 0.62,
+    "partial_fills": 47,
+    "win_rate": 0.4591,
+    "profit_factor": 0.504,
+    "net": -888.03,
+    "fees": 0.0,
+    "max_drawdown": 891.66,
+    "avg_win": 0.944,
+    "avg_loss": -1.592,
+    "mean": -0.4273,
+    "se": 0.0311,
+    "score": -0.4585,
+    "avg_entry": 0.568
+   },
+   "validation": {
+    "trades": 940,
+    "orders": 1497,
+    "fill_rate": 0.628,
+    "partial_fills": 13,
+    "win_rate": 0.4287,
+    "profit_factor": 0.433,
+    "net": -487.0,
+    "fees": 0.0,
+    "max_drawdown": 490.78,
+    "avg_win": 0.921,
+    "avg_loss": -1.598,
+    "mean": -0.5181,
+    "se": 0.0457,
+    "score": -0.5638,
+    "avg_entry": 0.577
+   },
+   "test": {
+    "trades": 893,
+    "orders": 1290,
+    "fill_rate": 0.692,
+    "partial_fills": 17,
+    "win_rate": 0.4602,
+    "profit_factor": 0.48,
+    "net": -409.9,
+    "fees": 0.0,
+    "max_drawdown": 412.74,
+    "avg_win": 0.92,
+    "avg_loss": -1.635,
+    "mean": -0.459,
+    "se": 0.0482,
+    "score": -0.5072,
+    "avg_entry": 0.572
+   }
+  },
+  "2 + hold to resolution (no TP/stop)": {
+   "train": {
+    "trades": 2078,
+    "orders": 3350,
+    "fill_rate": 0.62,
+    "partial_fills": 47,
+    "win_rate": 0.5342,
+    "profit_factor": 0.871,
+    "net": -620.44,
+    "fees": 0.0,
+    "max_drawdown": 745.16,
+    "avg_win": 3.77,
+    "avg_loss": -4.964,
+    "mean": -0.2986,
+    "se": 0.1056,
+    "score": -0.4042,
+    "avg_entry": 0.568
+   },
+   "validation": {
+    "trades": 940,
+    "orders": 1497,
+    "fill_rate": 0.628,
+    "partial_fills": 13,
+    "win_rate": 0.5255,
+    "profit_factor": 0.776,
+    "net": -497.5,
+    "fees": 0.0,
+    "max_drawdown": 521.71,
+    "avg_win": 3.488,
+    "avg_loss": -4.979,
+    "mean": -0.5293,
+    "se": 0.1499,
+    "score": -0.6792,
+    "avg_entry": 0.577
+   },
+   "test": {
+    "trades": 893,
+    "orders": 1290,
+    "fill_rate": 0.692,
+    "partial_fills": 17,
+    "win_rate": 0.5465,
+    "profit_factor": 0.896,
+    "net": -209.88,
+    "fees": 0.0,
+    "max_drawdown": 357.27,
+    "avg_win": 3.695,
+    "avg_loss": -4.97,
+    "mean": -0.235,
+    "se": 0.1638,
+    "score": -0.3989,
+    "avg_entry": 0.572
+   }
+  },
+  "3 + marketable limit entries": {
+   "train": {
+    "trades": 1856,
+    "orders": 4029,
+    "fill_rate": 0.461,
+    "partial_fills": 112,
+    "win_rate": 0.5339,
+    "profit_factor": 0.857,
+    "net": -587.91,
+    "fees": 188.65,
+    "max_drawdown": 659.63,
+    "avg_win": 3.548,
+    "avg_loss": -4.745,
+    "mean": -0.3168,
+    "se": 0.1055,
+    "score": -0.4223,
+    "avg_entry": 0.558
+   },
+   "validation": {
+    "trades": 864,
+    "orders": 1777,
+    "fill_rate": 0.486,
+    "partial_fills": 40,
+    "win_rate": 0.5417,
+    "profit_factor": 0.852,
+    "net": -275.85,
+    "fees": 86.97,
+    "max_drawdown": 304.18,
+    "avg_win": 3.397,
+    "avg_loss": -4.711,
+    "mean": -0.3193,
+    "se": 0.153,
+    "score": -0.4723,
+    "avg_entry": 0.561
+   },
+   "test": {
+    "trades": 841,
+    "orders": 1534,
+    "fill_rate": 0.548,
+    "partial_fills": 37,
+    "win_rate": 0.5529,
+    "profit_factor": 0.965,
+    "net": -61.49,
+    "fees": 85.52,
+    "max_drawdown": 160.27,
+    "avg_win": 3.655,
+    "avg_loss": -4.683,
+    "mean": -0.0731,
+    "se": 0.1641,
+    "score": -0.2373,
+    "avg_entry": 0.553
+   }
+  },
+  "4 + confidence 80, 130-210s, 2 groups": {
+   "train": {
+    "trades": 258,
+    "orders": 575,
+    "fill_rate": 0.449,
+    "partial_fills": 9,
+    "win_rate": 0.5736,
+    "profit_factor": 0.856,
+    "net": -75.14,
+    "fees": 24.73,
+    "max_drawdown": 126.12,
+    "avg_win": 3.025,
+    "avg_loss": -4.752,
+    "mean": -0.2912,
+    "se": 0.2655,
+    "score": -0.5567,
+    "avg_entry": 0.58
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.6434,
+    "profit_factor": 1.298,
+    "net": 64.01,
+    "fees": 12.31,
+    "max_drawdown": 28.19,
+    "avg_win": 3.357,
+    "avg_loss": -4.665,
+    "mean": 0.4962,
+    "se": 0.3798,
+    "score": 0.1165,
+    "avg_entry": 0.583
+   },
+   "test": {
+    "trades": 126,
+    "orders": 237,
+    "fill_rate": 0.532,
+    "partial_fills": 4,
+    "win_rate": 0.5714,
+    "profit_factor": 0.829,
+    "net": -43.19,
+    "fees": 11.4,
+    "max_drawdown": 55.14,
+    "avg_win": 2.912,
+    "avg_loss": -4.682,
+    "mean": -0.3427,
+    "se": 0.3608,
+    "score": -0.7035,
+    "avg_entry": 0.599
+   }
+  },
+  "5 + crossing 30c stop (new settings)": {
+   "train": {
+    "trades": 258,
+    "orders": 575,
+    "fill_rate": 0.449,
+    "partial_fills": 9,
+    "win_rate": 0.4574,
+    "profit_factor": 0.826,
+    "net": -78.87,
+    "fees": 31.73,
+    "max_drawdown": 111.3,
+    "avg_win": 3.172,
+    "avg_loss": -3.237,
+    "mean": -0.3057,
+    "se": 0.233,
+    "score": -0.5387,
+    "avg_entry": 0.58
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.5426,
+    "profit_factor": 1.333,
+    "net": 61.14,
+    "fees": 15.66,
+    "max_drawdown": 26.63,
+    "avg_win": 3.495,
+    "avg_loss": -3.11,
+    "mean": 0.4739,
+    "se": 0.3392,
+    "score": 0.1348,
+    "avg_entry": 0.583
+   },
+   "test": {
+    "trades": 126,
+    "orders": 237,
+    "fill_rate": 0.532,
+    "partial_fills": 4,
+    "win_rate": 0.4286,
+    "profit_factor": 0.804,
+    "net": -40.65,
+    "fees": 15.83,
+    "max_drawdown": 53.21,
+    "avg_win": 3.095,
+    "avg_loss": -2.886,
+    "mean": -0.3226,
+    "se": 0.2977,
+    "score": -0.6203,
+    "avg_entry": 0.599
+   }
+  },
+  "6 new settings + forced exit at 45s": {
+   "train": {
+    "trades": 258,
+    "orders": 575,
+    "fill_rate": 0.449,
+    "partial_fills": 9,
+    "win_rate": 0.4729,
+    "profit_factor": 0.722,
+    "net": -116.67,
+    "fees": 34.68,
+    "max_drawdown": 122.18,
+    "avg_win": 2.489,
+    "avg_loss": -3.09,
+    "mean": -0.4522,
+    "se": 0.1984,
+    "score": -0.6506,
+    "avg_entry": 0.58
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.5504,
+    "profit_factor": 1.224,
+    "net": 39.95,
+    "fees": 16.9,
+    "max_drawdown": 29.48,
+    "avg_win": 3.072,
+    "avg_loss": -3.072,
+    "mean": 0.3097,
+    "se": 0.3168,
+    "score": -0.0071,
+    "avg_entry": 0.583
+   },
+   "test": {
+    "trades": 126,
+    "orders": 237,
+    "fill_rate": 0.532,
+    "partial_fills": 4,
+    "win_rate": 0.4524,
+    "profit_factor": 0.742,
+    "net": -50.66,
+    "fees": 17.11,
+    "max_drawdown": 57.35,
+    "avg_win": 2.557,
+    "avg_loss": -2.846,
+    "mean": -0.4021,
+    "se": 0.2654,
+    "score": -0.6675,
+    "avg_entry": 0.599
+   }
+  }
+ }
+}

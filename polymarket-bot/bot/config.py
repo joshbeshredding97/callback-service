@@ -36,23 +36,33 @@ class Settings:
     max_daily_trades: int = 30
     max_exposure_pct: float = 20.0
 
-    min_confidence: float = 60.0
-    min_agreeing_groups: int = 3
+    # Strategy defaults come from research/RESULTS.md. They lose less than the
+    # previous settings but showed NO edge on unseen data.
+    min_confidence: float = 80.0
+    min_agreeing_groups: int = 2
     min_edge: float = 0.03
     min_entry_price: float = 0.20
     max_entry_price: float = 0.80
     max_spread: float = 0.05
-    no_entry_first_seconds: int = 30
+    no_entry_first_seconds: int = 130
     no_entry_last_seconds: int = 90
-    entry_order_ttl_seconds: int = 30
+    entry_order_ttl_seconds: int = 10
+    entry_style: str = "taker"  # "taker": marketable limit (ask + 1 tick); "maker": post-only
+    decision_interval_seconds: int = 10  # consider a new entry once per interval, as backtested
     entry_order_type: str = "GTD"
     min_replace_seconds: float = 3.0
-    take_profit: float = 0.10
-    stop_loss: float = 0.12
-    force_exit_seconds: int = 45
+    take_profit: float = 0.0  # 0 = off
+    stop_loss: float = 0.30  # 0 = off
+    stop_style: str = "cross"  # "cross": marketable limit; "passive": post-only
+    exit_on_reversal: bool = False
+    force_exit_seconds: int = 0  # 0 = hold to resolution
     exit_allow_crossing: bool = True
 
-    binance_rest_urls: tuple[str, ...] = ("https://api.binance.com", "https://api.binance.us")
+    signal_source: str = "binance"  # exchange the signals are computed from
+    use_book_signal: bool = False  # order-book imbalance could not be backtested
+
+    binance_rest_urls: tuple[str, ...] = ("https://data-api.binance.vision", "https://api.binance.com",
+                                          "https://api.binance.us")
     binance_ws_urls: tuple[str, ...] = (
         "wss://data-stream.binance.vision",
         "wss://stream.binance.com:9443",
@@ -91,6 +101,12 @@ class Settings:
                 raise ValueError("Live mode needs POLYMARKET_PRIVATE_KEY")
         if self.entry_order_type not in ("GTC", "GTD"):
             raise ValueError("ENTRY_ORDER_TYPE must be GTC or GTD")
+        if self.entry_style not in ("taker", "maker"):
+            raise ValueError("ENTRY_STYLE must be taker or maker")
+        if self.stop_style not in ("cross", "passive"):
+            raise ValueError("STOP_STYLE must be cross or passive")
+        if self.signal_source not in ("binance", "coinbase"):
+            raise ValueError("SIGNAL_SOURCE must be binance or coinbase")
         if self.dashboard_host not in ("127.0.0.1", "localhost", "::1") and not self.dashboard_token:
             raise ValueError("DASHBOARD_TOKEN is required when the dashboard is not on localhost")
         if not 0 < self.min_entry_price < self.max_entry_price < 1:
@@ -147,5 +163,7 @@ def load_settings(env: dict | None = None) -> Settings:
         setattr(s, f.name, value)
     s.trading_mode = s.trading_mode.lower()
     s.entry_order_type = s.entry_order_type.upper()
+    s.entry_style, s.stop_style = s.entry_style.lower(), s.stop_style.lower()
+    s.signal_source = s.signal_source.lower()
     s.validate()
     return s

@@ -52,12 +52,18 @@ class FakeDiscovery:
         return self.winners.get(slug)
 
 
+# Resting orders and tight exits: exercises the order-management mechanics.
+MECHANICS = dict(entry_style="maker", entry_order_ttl_seconds=30, decision_interval_seconds=0,
+                 no_entry_first_seconds=30, take_profit=0.10, stop_loss=0.12, stop_style="passive",
+                 exit_on_reversal=True, force_exit_seconds=45)
+
+
 class Rig:
     """A paper engine with a fake clock, market and price feed."""
 
     def __init__(self, tmp_path, **settings):
         self.clock = Clock(START + 100)
-        self.settings = Settings(data_dir=tmp_path, **settings)
+        self.settings = Settings(data_dir=tmp_path, **{**MECHANICS, **settings})
         self.db = Database(":memory:")
         self.ledger = Ledger(self.db, self.clock)
         self.books = {}

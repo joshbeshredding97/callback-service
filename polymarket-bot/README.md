@@ -3,8 +3,8 @@
 Automated limit-order bot for Polymarket's "Bitcoin Up or Down - 5 minute" markets,
 with a web dashboard. **It starts in paper-trading mode.**
 
-> **Profitability has not been demonstrated.** See [Test results](#test-results).
-> You can lose the whole amount you trade.
+> **Do not trade this live.** In out-of-sample testing the strategy **lost money**.
+> See [research/RESULTS.md](research/RESULTS.md). You can lose the whole amount you trade.
 
 ## Before you consider real money
 
@@ -41,11 +41,10 @@ resting orders are cancelled on shutdown. Run all commands from `polymarket-bot/
 ```bash
 pytest                                # offline tests, fake clock and fake exchange
 python scripts/check_live_data.py     # read-only check of every live data source
-python -m bot.backtest --hours 48     # real resolved markets; takes several minutes
 python run.py                         # paper trading: leave it running for days
 ```
 
-## Going live (only after paper results justify it)
+## Going live (not recommended: the research found no edge)
 
 1. Use a **dedicated Polymarket account** holding only money you can afford to lose.
    The bot's startup and emergency buttons cancel **all** open orders of that account's
@@ -77,15 +76,15 @@ unredeemed winnings do not show in the available balance.
 |---|---|
 | Discovery | Market slug from the clock (`btc-updown-5m-<start>`), next one pre-fetched, UP/DOWN IDs taken by outcome label |
 | Data | Polymarket book WebSocket (REST resync every 10s), Coinbase WebSocket, Binance WebSocket or REST, leaderboard, market trades and holders |
-| Signals | Four independent groups: momentum (1m, 3m, 5m, EMA 9/21, RSI, acceleration, sudden moves), volume (VWAP, pressure, spikes), order books, whales |
-| Entry | At least 3 groups agree, none strongly disagrees, score ≥ 60, and the price is ≥ 3¢ below the model's fair value |
-| Orders | Post-only limit BUY, GTD when the 3-minute exchange minimum allows, otherwise GTC; cancelled when stale, replaced when the price moves |
-| Exit | Post-only take-profit; repriced on stop-loss or reversal; near expiry a limit SELL at the best bid |
+| Signals | Momentum (1m, 3m, 5m, EMA 9/21, RSI, acceleration, sudden moves), volume (VWAP, pressure, spikes), whales, computed from Binance. Order-book signals are off (`USE_BOOK_SIGNAL`) because they cannot be backtested |
+| Entry | 130-210s into the window, checked every 10s: score ≥ 80, at least 2 groups agree, none strongly disagrees, price ≥ 3¢ below the model's fair value |
+| Orders | Marketable LIMIT BUY at ask + 1 tick, cancelled after 10s if unfilled. `ENTRY_STYLE=maker` gives post-only resting orders |
+| Exit | Hold to resolution. If the bid falls 30¢ below entry, a marketable limit SELL. Take-profit, reversal and pre-expiry exits are off |
 | Accounting | Positions change only on confirmed fills (`size_matched`), never on order acceptance |
 
-**About the near-expiry exit:** it is a limit order, but priced to execute at once, so
-it pays the taker fee. Set `EXIT_ALLOW_CROSSING=false` to stay post-only; unsold shares
-then go to resolution and pay $1 or $0.
+**Positions are now held to resolution on purpose.** A forced exit before expiry made
+results worse in all three test periods. Set `FORCE_EXIT_SECONDS=45` to restore it.
+In live mode this means winnings need redeeming far more often.
 
 **Positions under 5 shares** (from a small partial fill) are below the exchange minimum
 and cannot be sold; they are held to resolution.
@@ -128,37 +127,35 @@ bot/feeds/             BTC, Polymarket and whale data
 bot/ledger.py, db.py   fills, positions, P/L, storage
 bot/risk.py            pre-trade limits
 bot/api.py, app.py     FastAPI dashboard server
-bot/backtest.py        historical backtest
 dashboard/             React app
+research/              history download, backtests, results
 tests/                 test suite
 ```
 
+## Upgrading from the earlier version
+
+If your `.env` was copied from the old `.env.example`, **it overrides the new
+defaults**. Copy the strategy section from the new `.env.example` over your old lines,
+or start again with `cp .env.example .env`.
+
+## Warm-up
+
+The bot loads recent Binance candles at start-up. If no global Binance data host is
+reachable from your location, it builds them from live trades and needs about 22
+minutes before the first signal.
+
 ## Test results
 
-Measured while building, 31 Dec 2026. Re-run them yourself; they will differ.
-
-**Backtest, 48 hours, 576 resolved markets: it lost money.**
-
-| Trades | Win rate | Total P/L | Mean per trade | 95% interval of the mean | Max drawdown |
-|---|---|---|---|---|---|
-| 74 (from 152 signals) | 52.7% | **−$19.74** | −$0.27 | −$0.62 to +$0.08 | $29.59 |
-
-The interval includes zero, so the sample cannot prove the loss is systematic, but there
-is no evidence at all of an edge. Across all 152 signals the chosen side won 52.6% of
-the time while the average entry price was 56.6¢. A separate 6-hour run also lost
-(16 trades, −$3.10). The backtest covers only the momentum and volume groups (order
-books and whales cannot be reconstructed), so it does not test the full live strategy.
-In it, the direction from exchange candles matched the official result 95.5% of the time.
+Full report: [research/RESULTS.md](research/RESULTS.md). On 10 unseen days the chosen
+strategy made 126 trades, won 42.9%, had a profit factor of 0.80 and **lost $40.65**.
 
 **Offline tests:** `pytest` covers order placement, partial fills, cancellation, GTD
 expiry, duplicate protection, lost network responses, market transitions, settlement,
-emergency stop, risk limits, P/L and the dashboard API. The live broker is tested
-against a **fake** SDK client only.
+emergency stop, risk limits, P/L, the dashboard API and the execution simulator. The
+live broker is tested against a **fake** SDK client only.
 
 **Not tested:** no real order has ever been sent to Polymarket by this code, so
 authentication, live order placement, heartbeats, balance units and fill reporting are
-unverified against the real exchange. The geoblock check and the Binance WebSocket
-were unreachable from the build machine (Binance REST was used). Windows was not tested.
+unverified against the real exchange. Windows was not tested.
 
-**Stop-loss is not guaranteed.** Prices in a 5-minute market can jump. In the paper
-session one position bought at 58¢ was stopped out at 12¢.
+**Stop-loss is not guaranteed.** Prices in a 5-minute market can jump past it.

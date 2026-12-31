@@ -15,6 +15,7 @@ from ..models import OrderRequest, floor_size, taker_fee
 from .base import Broker
 
 LATENCY = 0.25
+TAKER_SLIPPAGE = 0.005  # same penalty the research backtest charges on marketable fills
 
 
 class PaperBroker(Broker):
@@ -75,7 +76,8 @@ class PaperBroker(Broker):
                 if remaining <= 0 or (p > req.price if req.side == "BUY" else p < req.price):
                     break
                 take = min(remaining, opposite[p])
-                self.ledger.apply_fill(order["id"], take, p, taker_fee(take, p, req.market.fee_rate))
+                paid = min(p + TAKER_SLIPPAGE, 0.999) if req.side == "BUY" else max(p - TAKER_SLIPPAGE, 0.001)
+                self.ledger.apply_fill(order["id"], take, paid, taker_fee(take, paid, req.market.fee_rate))
                 remaining -= take
         return self.ledger.order(order["id"])
 

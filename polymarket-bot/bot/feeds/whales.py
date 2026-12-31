@@ -53,13 +53,17 @@ class WhaleTracker:
         weight = self.weights.get(wallet, 1.0)
         pos = self.positions.setdefault(wallet, {"UP": 0.0, "DOWN": 0.0})
         pos[outcome.upper()] += size if side == "BUY" else -size
-        large, smart = usd >= self.min_poly, weight > 1
-        if not (large or smart):
+        large, watched = usd >= self.min_poly, wallet in self.watch
+        ranked = weight > 1 and not watched
+        if not (large or ranked or watched):
             return
         sign = direction_sign(outcome, side)
-        self.flows.append((ts, wallet, sign, usd, weight))
+        # The score counts large trades (as backtested) plus wallets you chose to watch.
+        # Leaderboard rank only labels the feed: it is today's ranking and was never validated.
+        if large or watched:
+            self.flows.append((ts, wallet, sign, usd, self.watch.get(wallet, 1.0)))
         recent = sum(f[3] for f in self.flows if f[1] == wallet and f[2] == sign and f[0] >= ts - 30)
-        tags = [t for t, on in (("large", large), ("leaderboard", smart),
+        tags = [t for t, on in (("large", large), ("leaderboard", ranked), ("watched", watched),
                                 ("rapid increase", recent >= 2 * self.min_poly)) if on]
         self.activity.appendleft({"ts": ts, "venue": "polymarket", "wallet": wallet, "name": name,
                                   "text": f"{side} {outcome.upper()} {size:,.0f} @ {price:.2f}",
@@ -74,7 +78,8 @@ class WhaleTracker:
         if total > 0:
             net = sum(f[2] * f[3] * f[4] for f in flows)
             parts.append(net / total * min(total / (4 * self.min_poly), 1))
-        large = self.btc.large_trades(self.min_btc, 120)
+        source = self.btc.source()
+        large = [t for t in self.btc.large_trades(self.min_btc, 120) if t["source"] == source]
         total_btc = sum(t["usd"] for t in large)
         if total_btc > 0:
             net = sum(t["usd"] * (1 if t["side"] == "BUY" else -1) for t in large)

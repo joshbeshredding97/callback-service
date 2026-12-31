@@ -4,7 +4,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from bot.api import create_app
-from bot.backtest import outcome_view, passive_fill, summarise
 from bot.config import Settings
 from bot.db import Database
 from bot.feeds.btc import BtcState
@@ -129,14 +128,6 @@ def test_book_feed_handles_unsorted_levels_and_updates():
     assert (books[market.up_id].best_bid, books[market.up_id].best_ask) == (0.01, 0.50)
     feed.handle(NS(type="last_trade_price", payload=NS(asset_id=market.up_id, price="0.5", size="3", side="BUY")))
     assert prints == [(market.up_id, 0.5, 3.0, "BUY")]
-
-
-def test_backtest_fills_need_trade_through():
-    prints = [(10, "SELL", 0.50, 100), (20, "BUY", 0.40, 100), (30, "SELL", 0.49, 4)]
-    assert passive_fill(prints, 0, 60, "BUY", 0.50, 10) == (4, 30)
-    assert outcome_view(prints, "DOWN")[0] == (10, "BUY", 0.5, 100)
-    trades = [{"start": 0, "shares": 10, "entry": 0.5, "pnl": -5}] * 6
-    assert summarise(trades, Settings())["trades"] == 3  # stops at the daily loss limit
 
 
 class FakeBot:

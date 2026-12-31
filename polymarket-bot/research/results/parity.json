@@ -1,0 +1,9 @@
+{
+ "decision_points": 8400,
+ "same_direction": 0.998,
+ "confidence_abs_diff_median": 0.0,
+ "confidence_abs_diff_p95": 1.1,
+ "fair_abs_diff_p95": 0.0106,
+ "points_where_either_passes_threshold": 1605,
+ "of_which_both_pass_same_side": 0.9807
+}

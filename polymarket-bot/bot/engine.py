@@ -41,6 +41,8 @@ class Engine:
         self.blocked: set[str] = set()  # markets with no further entries
         self.pending_resolution: dict[str, str | None] = {}  # slug -> proxy winner
         self._last_settle = 0.0
+        self._last_slot: tuple[str, int] | None = None  # last entry decision (market, interval)
+        self._stopping: set[int] = set()  # positions whose stop loss has triggered
         self._rejected: dict[tuple[str, str], float] = {}  # (token, intent) -> time, to avoid retry storms
         self.enabled = bool(db.get("enabled", settings.bot_autostart))
         self.halted = bool(db.get("halted", False))
@@ -154,7 +156,7 @@ class Engine:
         for pos in self.ledger.open_positions():
             if pos["status"] == "OPEN" and now >= pos["market_end"]:
                 self.ledger.mark_settling(pos["id"])
-                self.note(f"{pos['outcome']} position held to resolution ({pos['shares']:.2f} shares)", "warning")
+                self.note(f"{pos['outcome']} position held to resolution ({pos['shares']:.2f} shares)")
 
     async def _settle(self, now: float) -> None:
         if now - self._last_settle < 5:
@@ -203,17 +205,18 @@ class Engine:
         price = btc.price(source)
         closing_start = market.end_ts - 60
         known = [p for s, p in btc.series[source] if closing_start <= s <= now]
-        buy, sell = btc.volume(60)
+        buy, sell = btc.volume(60, source)
         up, down = self.books.get(market.up_id), self.books.get(market.down_id)
-        poly = (up.imbalance() - down.imbalance()) / 2 if up and down and up.bids and down.bids else None
+        book = self.s.use_book_signal
+        poly = (up.imbalance() - down.imbalance()) / 2 if book and up and down and up.bids and down.bids else None
         features = Features(
-            now=now, price=price, candles=list(btc.candles), time_left=market.end_ts - now,
+            now=now, price=price, candles=list(btc.candles)[-60:], time_left=market.end_ts - now,
             strike=self.strike[1] if self.strike else None,
             price_10s=btc.price_at(now - 10, source), price_1m=btc.price_at(now - 60, source),
             price_3m=btc.price_at(now - 180, source) or self._candle_close(now - 180),
             price_5m=btc.price_at(now - 300, source) or self._candle_close(now - 300),
-            buy_volume=buy, sell_volume=sell, candle_volume_60s=sum(btc.volume(60, source)),
-            btc_imbalance=btc.book_imbalance(), poly_imbalance=poly,
+            buy_volume=buy, sell_volume=sell, candle_volume_60s=buy + sell,
+            btc_imbalance=btc.book_imbalance() if book else None, poly_imbalance=poly,
             whale_score=self.whales.score() if self.whales else None,
             final_known=sum(known), final_seconds=min(len(known), 59))
         return evaluate(features, self.s.min_confidence, self.s.min_agreeing_groups)
@@ -252,8 +255,13 @@ class Engine:
             book = self.books.get(pos["token_id"])
             if time_left <= 3 or not book or book.best_bid is None or now - book.updated > BOOK_STALE:
                 continue
-            price, post_only, reason = self._exit_target(pos, book, market, time_left)
             working = [o for o in self.ledger.open_orders("exit") if o["token_id"] == pos["token_id"]]
+            target = self._exit_target(pos, book, market, time_left)
+            if target is None:  # hold: nothing should be resting
+                for order in working:
+                    await self.broker.cancel(order["id"])
+                continue
+            price, post_only, reason = target
             if working:
                 order = working[0]
                 remaining = order["size"] - order["filled"]
@@ -279,22 +287,28 @@ class Engine:
                     self._rejected[(pos["token_id"], "exit")] = now
                 self.note(f"Exit ({reason}): SELL {size} {pos['outcome']} @ {price:.2f} -> {order['status']}")
 
-    def _exit_target(self, pos: dict, book, market: Market, time_left: float) -> tuple[float, bool, str]:
-        tick = market.tick
-        bid = book.best_bid
+    def _exit_target(self, pos: dict, book, market: Market, time_left: float) -> tuple[float, bool, str] | None:
+        """(limit price, post_only, reason) for the sell order wanted now, or None to hold."""
+        s, tick, bid = self.s, market.tick, book.best_bid
         average = pos["cost"] / pos["shares"]
         competitive = round_price(bid + tick, tick, down=False)  # lowest post-only sell
-        if time_left <= self.s.force_exit_seconds:
-            if self.s.exit_allow_crossing:
+        if s.force_exit_seconds > 0 and time_left <= s.force_exit_seconds:
+            if s.exit_allow_crossing:
                 return round_price(bid, tick), False, "closing before expiry"
             return competitive, True, "closing before expiry"
-        opposite = "DOWN" if pos["outcome"] == "UP" else "UP"
-        if bid <= average - self.s.stop_loss:
+        if s.stop_loss > 0 and bid <= average - s.stop_loss + 1e-9:
+            self._stopping.add(pos["id"])  # once triggered it stays triggered
+        if pos["id"] in self._stopping:
+            if s.stop_style == "cross" and s.exit_allow_crossing:
+                return round_price(bid - 2 * tick, tick), False, "stop loss"
             return competitive, True, "stop loss"
-        if self.signal.direction == opposite:
+        opposite = "DOWN" if pos["outcome"] == "UP" else "UP"
+        if s.exit_on_reversal and self.signal.direction == opposite:
             return competitive, True, "signal reversed"
-        target = round_price(average + self.s.take_profit, tick, down=False)
-        return max(target, competitive), True, "take profit"
+        if s.take_profit > 0:
+            target = round_price(average + s.take_profit, tick, down=False)
+            return max(target, competitive), True, "take profit"
+        return None
 
     # ----- entries -----
     def entry_blocker(self, now: float) -> str | None:
@@ -334,7 +348,10 @@ class Engine:
         fair = self.signal.fair(outcome)
         if fair is None:
             return None, "no fair-value estimate"
-        price = bid + tick if ask - bid > tick + 1e-9 else bid  # improve the bid if there is room
+        if self.s.entry_style == "taker":
+            price = ask + tick  # marketable limit: never pays more than this
+        else:
+            price = bid + tick if ask - bid > tick + 1e-9 else bid  # improve the bid if there is room
         price = round_price(min(price, fair - self.s.min_edge), tick)
         if price < bid - 2 * tick - 1e-9:
             return None, f"no edge: model {fair:.2f} vs bid {bid:.2f}"
@@ -353,8 +370,9 @@ class Engine:
             order = working[0]
             age = now - order["created"]
             stale = age >= self.s.entry_order_ttl_seconds
-            flipped = self.signal.direction != order["outcome"]
-            moved = (price is not None and abs(price - order["price"]) >= self.market.tick - 1e-9
+            resting = bool(order["post_only"])  # marketable orders just run out their short TTL
+            flipped = resting and self.signal.direction != order["outcome"]
+            moved = (resting and price is not None and abs(price - order["price"]) >= self.market.tick - 1e-9
                      and order["filled"] == 0)
             wrong_market = not self.market or order["market_slug"] != self.market.slug
             # Signal flicker is ignored for a few seconds; hard blockers act at once.
@@ -368,6 +386,12 @@ class Engine:
         if blocker:
             self.status = blocker
             return
+        interval = self.s.decision_interval_seconds
+        if interval > 0:
+            slot = (self.market.slug, int((now - self.market.start_ts) // interval))
+            if slot == self._last_slot:
+                return
+            self._last_slot = slot
         if not self.signal.direction:
             self.status = "no trade: " + "; ".join(self.signal.reasons)
             return
@@ -392,15 +416,17 @@ class Engine:
             wanted = int(market.end_ts - self.s.no_entry_last_seconds + 60)
             if wanted >= now + 185:
                 order_type, expiration = "GTD", wanted
+        post_only = self.s.entry_style == "maker"
         try:
             order = await self.broker.submit(OrderRequest(market, outcome, "BUY", price, size, "entry",
-                                                          order_type=order_type, expiration=expiration))
+                                                          order_type=order_type, expiration=expiration,
+                                                          post_only=post_only))
         except DuplicateOrder:
             return
         if order:
             if order["status"] == "REJECTED":
                 self._rejected[(order["token_id"], "entry")] = now
             self.status = f"entry submitted: {outcome} @ {price:.2f} ({order['status']})"
-            self.note(f"Entry: BUY {size} {outcome} @ {price:.2f} {order_type} post-only -> {order['status']}",
+            self.note(f"Entry: BUY {size} {outcome} @ {price:.2f} {order_type} {'post-only' if post_only else 'marketable limit'} -> {order['status']}",
                       data={"fair": self.signal.fair(outcome), "groups": self.signal.groups,
                             "note": order["note"]})

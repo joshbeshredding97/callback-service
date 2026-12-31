@@ -21,8 +21,9 @@ SOURCES = ("coinbase", "binance")  # preference order
 
 
 class BtcState:
-    def __init__(self, clock=time.time) -> None:
+    def __init__(self, clock=time.time, preferred: str = "coinbase") -> None:
         self.clock = clock
+        self.order = (preferred, *[s for s in SOURCES if s != preferred])
         self.started = clock()
         self.series: dict[str, deque] = {s: deque(maxlen=3600) for s in SOURCES}  # [second, last price]
         self.last_seen: dict[str, float] = {s: 0.0 for s in SOURCES}
@@ -44,8 +45,8 @@ class BtcState:
         self.trades.append((ts, price, qty, taker_is_buy, source))
         while self.trades and self.trades[0][0] < ts - 900:
             self.trades.popleft()
-        # Coinbase builds the candles; Binance only if Coinbase has had time to connect and has not.
-        if source == self.source() and (source == "coinbase" or self.clock() - self.started > 20):
+        # The preferred venue builds the candles; the other only if it has had time to connect and has not.
+        if source == self.source() and (source == self.order[0] or self.clock() - self.started > 20):
             self._candle(price, qty, ts)
 
     def _candle(self, price: float, qty: float, ts: float) -> None:
@@ -72,7 +73,7 @@ class BtcState:
     # ----- queries -----
     def source(self) -> str | None:
         now = self.clock()
-        for s in SOURCES:
+        for s in self.order:
             if now - self.last_seen[s] < 10:
                 return s
         return None
@@ -154,17 +155,30 @@ class BtcFeeds:
         return [self.coinbase(), self.binance(), self.seed()]
 
     async def seed(self) -> None:
-        while True:
-            try:
-                async with httpx.AsyncClient(timeout=10) as c:
-                    r = await c.get(f"{COINBASE_REST}/products/BTC-USD/candles", params={"granularity": 60})
-                    r.raise_for_status()
-                rows = [[t, o, h, l, cl, v] for t, l, h, o, cl, v in r.json()[:120]]
-                self.state.seed_candles(sorted(rows))
-                return
-            except Exception as exc:
-                log.warning("candle seed failed: %s", type(exc).__name__)
-                await asyncio.sleep(5)
+        venue, delay = self.state.order[0], 5
+        while len(self.state.candles) < 40:  # live trades fill the gap if no history is reachable
+            # Binance.US volume is a tiny fraction of the global feed, so its candles would
+            # fake volume spikes. Without a global host the candles build from live trades.
+            urls = [u for u in self.rest_urls if "binance.us" not in u] if venue == "binance" else [COINBASE_REST]
+            for base in urls:
+                try:
+                    async with httpx.AsyncClient(timeout=10) as c:
+                        if venue == "binance":
+                            r = await c.get(f"{base}/api/v3/klines",
+                                            params={"symbol": "BTCUSDT", "interval": "1m", "limit": 120})
+                        else:
+                            r = await c.get(f"{base}/products/BTC-USD/candles", params={"granularity": 60})
+                        r.raise_for_status()
+                    if venue == "binance":
+                        rows = [[k[0] // 1000, *map(float, k[1:6])] for k in r.json()]
+                    else:
+                        rows = [[t, o, h, l, cl, v] for t, l, h, o, cl, v in r.json()[:120]]
+                    self.state.seed_candles(sorted(rows))
+                    return
+                except Exception as exc:
+                    log.warning("candle seed failed: %s", type(exc).__name__)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 300)
 
     async def coinbase(self) -> None:
         delay = 1

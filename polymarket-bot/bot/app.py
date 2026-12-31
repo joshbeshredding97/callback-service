@@ -33,7 +33,7 @@ class BotApp:
         ledger = Ledger(self.db)
         self.client = AsyncPublicClient()
         books: dict = {}
-        btc = BtcState()
+        btc = BtcState(preferred=s.signal_source)
         self.geoblock = await check_geoblock()
         if s.is_live:
             if self.geoblock["blocked"] is not False:
@@ -49,6 +49,8 @@ class BotApp:
         self.engine = Engine(s, self.db, ledger, broker, Discovery(self.client), btc, books,
                              book_feed=book_feed, whales=whales)
         self.engine.note(f"Bot started in {s.trading_mode.upper()} mode")
+        if s.is_live:
+            self.engine.note("WARNING: this strategy showed no edge on unseen data (research/RESULTS.md)", "warning")
         feeds = BtcFeeds(btc, s.binance_rest_urls, s.binance_ws_urls).tasks()
         for coroutine in [*feeds, book_feed.run(), *whales.tasks(), self.engine.run()]:
             self.tasks.append(asyncio.create_task(coroutine))

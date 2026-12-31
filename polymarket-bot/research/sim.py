@@ -28,6 +28,7 @@ class Exit:
     stop: float | None = None  # trigger when the bid falls this far below entry
     stop_style: str = "cross"  # "cross" (marketable limit) or "passive" (post-only chase)
     model_margin: float | None = None  # sell when the bid exceeds the model's value by this
+    time_exit: int | None = None  # sell with a marketable limit this many seconds before expiry
 
 
 HOLD = Exit()
@@ -42,7 +43,7 @@ class Trade:
     entry: float
     pnl: float
     fees: float
-    exit: str  # "resolution", "take_profit", "stop", "model"
+    exit: str  # "resolution", "take_profit", "stop", "model", "time"
     partial: bool
 
 
@@ -121,13 +122,13 @@ def manage(tape: Tape, shares: float, entry: float, since: int, end: int, won: b
                     active = (pending[0], pending[2])
                 if active:
                     limit, reason = active
-                    if rule.stop_style == "cross" and not buy and price >= limit - 1e-9:
+                    if (rule.stop_style == "cross" or reason == "time") and not buy and price >= limit - 1e-9:
                         got = max(price - costs.slippage, 0.001)
                         sold = floor_size(min(tape.size[i], remaining))
                         proceeds += sold * got
                         fees += taker_fee(sold, got, FEE_RATE)
                         how = reason
-                    elif rule.stop_style == "passive" and buy and price > limit + 1e-9:
+                    elif rule.stop_style == "passive" and reason != "time" and buy and price > limit + 1e-9:
                         sold = floor_size(min(tape.size[i], remaining))
                         proceeds += sold * limit
                         how = reason
@@ -139,12 +140,14 @@ def manage(tape: Tape, shares: float, entry: float, since: int, end: int, won: b
             reason = None
             if rule.stop is not None and bid <= entry - rule.stop:
                 reason = "stop"
+            elif rule.time_exit is not None and ts >= end - rule.time_exit:
+                reason = "time"
             elif rule.model_margin is not None and value_at is not None:
                 value = value_at(ts)
                 if value is not None and bid - value >= rule.model_margin:
                     reason = "model"
             if reason and (pending is None or ts - pending[1] >= 5):
-                limit = max(bid - 2 * TICK, TICK) if rule.stop_style == "cross" else min(bid + TICK, 1 - TICK)
+                limit = max(bid - 2 * TICK, TICK) if rule.stop_style == "cross" or reason == "time" else min(bid + TICK, 1 - TICK)
                 pending = (round(limit, 2), ts, reason)
     if remaining > 0 and won:
         proceeds += remaining
