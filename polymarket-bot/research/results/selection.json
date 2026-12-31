@@ -1,0 +1,3682 @@
+{
+ "calibration": {
+  "train": {
+   "fair_value": {
+    "brier": 0.13425393764376434,
+    "logloss": 0.40612972639760825
+   },
+   "market": {
+    "brier": 0.13495192806489975,
+    "logloss": 0.4047331770761825
+   },
+   "logistic": {
+    "brier": 0.1327049890654587,
+    "logloss": 0.3982637627870551
+   },
+   "logistic_no_whales": {
+    "brier": 0.13283672164916255,
+    "logloss": 0.39878409068163045
+   },
+   "boosted": {
+    "brier": 0.1313779545832132,
+    "logloss": 0.39425149567586476
+   }
+  },
+  "validation": {
+   "fair_value": {
+    "brier": 0.13538293889705064,
+    "logloss": 0.41107428198478857
+   },
+   "market": {
+    "brier": 0.13441127796859992,
+    "logloss": 0.4042405115395749
+   },
+   "logistic": {
+    "brier": 0.13398553328559537,
+    "logloss": 0.40332292646104045
+   },
+   "logistic_no_whales": {
+    "brier": 0.13379138417406894,
+    "logloss": 0.40284607728473887
+   },
+   "boosted": {
+    "brier": 0.1335468552412965,
+    "logloss": 0.4017576445968862
+   }
+  }
+ },
+ "candidates_tried": 234,
+ "eligible": 205,
+ "chosen": {
+  "spec": {
+   "family": "engine",
+   "kind": "engine",
+   "style": "taker",
+   "window": [
+    130,
+    210
+   ],
+   "confidence": 80,
+   "groups": 2,
+   "prices": [
+    0.2,
+    0.8
+   ]
+  },
+  "name": "engine/engine taker t=130-210s {'confidence': 80, 'groups': 2}",
+  "validation": {
+   "trades": 129,
+   "orders": 251,
+   "fill_rate": 0.514,
+   "partial_fills": 3,
+   "win_rate": 0.6434,
+   "profit_factor": 1.298,
+   "net": 64.01,
+   "fees": 12.31,
+   "max_drawdown": 28.19,
+   "avg_win": 3.357,
+   "avg_loss": -4.665,
+   "mean": 0.4962,
+   "se": 0.3798,
+   "score": 0.1165,
+   "avg_entry": 0.583
+  }
+ },
+ "positive_on_validation": 16,
+ "top10": [
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 80,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 80, 'groups': 2}",
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.6434,
+    "profit_factor": 1.298,
+    "net": 64.01,
+    "fees": 12.31,
+    "max_drawdown": 28.19,
+    "avg_win": 3.357,
+    "avg_loss": -4.665,
+    "mean": 0.4962,
+    "se": 0.3798,
+    "score": 0.1165,
+    "avg_entry": 0.583
+   }
+  },
+  {
+   "spec": {
+    "family": "late_favourite",
+    "kind": "late_favourite",
+    "style": "taker",
+    "window": [
+     260,
+     280
+    ],
+    "level": 0.9,
+    "prices": [
+     0.05,
+     0.99
+    ]
+   },
+   "name": "late_favourite/late_favourite taker t=260-280s {'level': 0.9}",
+   "validation": {
+    "trades": 211,
+    "orders": 513,
+    "fill_rate": 0.411,
+    "partial_fills": 3,
+    "win_rate": 0.9289,
+    "profit_factor": 1.734,
+    "net": 35.17,
+    "fees": 3.95,
+    "max_drawdown": 13.23,
+    "avg_win": 0.424,
+    "avg_loss": -3.196,
+    "mean": 0.1667,
+    "se": 0.0792,
+    "score": 0.0874,
+    "avg_entry": 0.893
+   }
+  },
+  {
+   "spec": {
+    "family": "late_favourite",
+    "kind": "late_favourite",
+    "style": "taker",
+    "window": [
+     260,
+     280
+    ],
+    "level": 0.95,
+    "prices": [
+     0.05,
+     0.99
+    ]
+   },
+   "name": "late_favourite/late_favourite taker t=260-280s {'level': 0.95}",
+   "validation": {
+    "trades": 125,
+    "orders": 318,
+    "fill_rate": 0.393,
+    "partial_fills": 1,
+    "win_rate": 0.968,
+    "profit_factor": 2.385,
+    "net": 19.81,
+    "fees": 1.57,
+    "max_drawdown": 9.58,
+    "avg_win": 0.282,
+    "avg_loss": -3.575,
+    "mean": 0.1585,
+    "se": 0.0756,
+    "score": 0.0829,
+    "avg_entry": 0.935
+   }
+  },
+  {
+   "spec": {
+    "family": "late_favourite",
+    "kind": "late_favourite",
+    "style": "taker",
+    "window": [
+     240,
+     280
+    ],
+    "level": 0.8,
+    "prices": [
+     0.05,
+     0.99
+    ]
+   },
+   "name": "late_favourite/late_favourite taker t=240-280s {'level': 0.8}",
+   "validation": {
+    "trades": 765,
+    "orders": 1484,
+    "fill_rate": 0.515,
+    "partial_fills": 20,
+    "win_rate": 0.8797,
+    "profit_factor": 1.089,
+    "net": 31.82,
+    "fees": 19.82,
+    "max_drawdown": 49.23,
+    "avg_win": 0.58,
+    "avg_loss": -3.896,
+    "mean": 0.0416,
+    "se": 0.0588,
+    "score": -0.0172,
+    "avg_entry": 0.868
+   }
+  },
+  {
+   "spec": {
+    "family": "late_favourite",
+    "kind": "late_favourite",
+    "style": "taker",
+    "window": [
+     240,
+     280
+    ],
+    "level": 0.9,
+    "prices": [
+     0.05,
+     0.99
+    ]
+   },
+   "name": "late_favourite/late_favourite taker t=240-280s {'level': 0.9}",
+   "validation": {
+    "trades": 568,
+    "orders": 1164,
+    "fill_rate": 0.488,
+    "partial_fills": 14,
+    "win_rate": 0.9208,
+    "profit_factor": 1.079,
+    "net": 13.42,
+    "fees": 9.36,
+    "max_drawdown": 28.73,
+    "avg_win": 0.349,
+    "avg_loss": -3.759,
+    "mean": 0.0236,
+    "se": 0.0526,
+    "score": -0.029,
+    "avg_entry": 0.913
+   }
+  },
+  {
+   "spec": {
+    "family": "late_favourite",
+    "kind": "late_favourite",
+    "style": "taker",
+    "window": [
+     240,
+     280
+    ],
+    "level": 0.95,
+    "prices": [
+     0.05,
+     0.99
+    ]
+   },
+   "name": "late_favourite/late_favourite taker t=240-280s {'level': 0.95}",
+   "validation": {
+    "trades": 350,
+    "orders": 744,
+    "fill_rate": 0.47,
+    "partial_fills": 9,
+    "win_rate": 0.9571,
+    "profit_factor": 1.118,
+    "net": 7.23,
+    "fees": 3.47,
+    "max_drawdown": 15.98,
+    "avg_win": 0.204,
+    "avg_loss": -4.079,
+    "mean": 0.0206,
+    "se": 0.051,
+    "score": -0.0304,
+    "avg_entry": 0.951
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 80,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 80, 'groups': 3}",
+   "validation": {
+    "trades": 115,
+    "orders": 228,
+    "fill_rate": 0.504,
+    "partial_fills": 4,
+    "win_rate": 0.6435,
+    "profit_factor": 1.208,
+    "net": 39.58,
+    "fees": 10.78,
+    "max_drawdown": 30.88,
+    "avg_win": 3.112,
+    "avg_loss": -4.651,
+    "mean": 0.3442,
+    "se": 0.3854,
+    "score": -0.0412,
+    "avg_entry": 0.592
+   }
+  },
+  {
+   "spec": {
+    "family": "late_favourite",
+    "kind": "late_favourite",
+    "style": "taker",
+    "window": [
+     210,
+     280
+    ],
+    "level": 0.9,
+    "prices": [
+     0.05,
+     0.99
+    ]
+   },
+   "name": "late_favourite/late_favourite taker t=210-280s {'level': 0.9}",
+   "validation": {
+    "trades": 1217,
+    "orders": 2001,
+    "fill_rate": 0.608,
+    "partial_fills": 33,
+    "win_rate": 0.9351,
+    "profit_factor": 0.974,
+    "net": -9.01,
+    "fees": 17.69,
+    "max_drawdown": 53.99,
+    "avg_win": 0.298,
+    "avg_loss": -4.41,
+    "mean": -0.0074,
+    "se": 0.0351,
+    "score": -0.0425,
+    "avg_entry": 0.933
+   }
+  },
+  {
+   "spec": {
+    "family": "late_favourite",
+    "kind": "late_favourite",
+    "style": "taker",
+    "window": [
+     210,
+     280
+    ],
+    "level": 0.8,
+    "prices": [
+     0.05,
+     0.99
+    ]
+   },
+   "name": "late_favourite/late_favourite taker t=210-280s {'level': 0.8}",
+   "validation": {
+    "trades": 1539,
+    "orders": 2459,
+    "fill_rate": 0.626,
+    "partial_fills": 42,
+    "win_rate": 0.8915,
+    "profit_factor": 0.974,
+    "net": -18.47,
+    "fees": 37.08,
+    "max_drawdown": 71.96,
+    "avg_win": 0.511,
+    "avg_loss": -4.307,
+    "mean": -0.012,
+    "se": 0.0407,
+    "score": -0.0527,
+    "avg_entry": 0.889
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 70,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 70, 'groups': 2}",
+   "validation": {
+    "trades": 410,
+    "orders": 792,
+    "fill_rate": 0.518,
+    "partial_fills": 15,
+    "win_rate": 0.5512,
+    "profit_factor": 1.094,
+    "net": 78.79,
+    "fees": 42.6,
+    "max_drawdown": 66.53,
+    "avg_win": 4.056,
+    "avg_loss": -4.553,
+    "mean": 0.1922,
+    "se": 0.2471,
+    "score": -0.0549,
+    "avg_entry": 0.531
+   }
+  }
+ ],
+ "best_by_family": {
+  "engine": {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 80,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 80, 'groups': 2}",
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.6434,
+    "profit_factor": 1.298,
+    "net": 64.01,
+    "fees": 12.31,
+    "max_drawdown": 28.19,
+    "avg_win": 3.357,
+    "avg_loss": -4.665,
+    "mean": 0.4962,
+    "se": 0.3798,
+    "score": 0.1165,
+    "avg_entry": 0.583
+   }
+  },
+  "late_favourite": {
+   "spec": {
+    "family": "late_favourite",
+    "kind": "late_favourite",
+    "style": "taker",
+    "window": [
+     260,
+     280
+    ],
+    "level": 0.9,
+    "prices": [
+     0.05,
+     0.99
+    ]
+   },
+   "name": "late_favourite/late_favourite taker t=260-280s {'level': 0.9}",
+   "validation": {
+    "trades": 211,
+    "orders": 513,
+    "fill_rate": 0.411,
+    "partial_fills": 3,
+    "win_rate": 0.9289,
+    "profit_factor": 1.734,
+    "net": 35.17,
+    "fees": 3.95,
+    "max_drawdown": 13.23,
+    "avg_win": 0.424,
+    "avg_loss": -3.196,
+    "mean": 0.1667,
+    "se": 0.0792,
+    "score": 0.0874,
+    "avg_entry": 0.893
+   }
+  },
+  "baseline": {
+   "spec": {
+    "family": "baseline",
+    "kind": "favourite",
+    "style": "taker",
+    "window": [
+     240,
+     240
+    ]
+   },
+   "name": "baseline/favourite taker t=240-240s",
+   "validation": {
+    "trades": 581,
+    "orders": 885,
+    "fill_rate": 0.656,
+    "partial_fills": 10,
+    "win_rate": 0.6885,
+    "profit_factor": 1.005,
+    "net": 3.58,
+    "fees": 36.66,
+    "max_drawdown": 68.7,
+    "avg_win": 1.787,
+    "avg_loss": -3.929,
+    "mean": 0.0062,
+    "se": 0.1224,
+    "score": -0.1162,
+    "avg_entry": 0.674
+   }
+  },
+  "logistic": {
+   "spec": {
+    "family": "logistic",
+    "kind": "model",
+    "model": "logistic",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "edge": 0.05
+   },
+   "name": "logistic/model taker t=30-120s {'edge': 0.05}",
+   "validation": {
+    "trades": 811,
+    "orders": 1819,
+    "fill_rate": 0.446,
+    "partial_fills": 40,
+    "win_rate": 0.5783,
+    "profit_factor": 0.915,
+    "net": -137.8,
+    "fees": 77.93,
+    "max_drawdown": 207.23,
+    "avg_win": 3.168,
+    "avg_loss": -4.747,
+    "mean": -0.1699,
+    "se": 0.1598,
+    "score": -0.3297,
+    "avg_entry": 0.584
+   }
+  },
+  "logistic_no_whales": {
+   "spec": {
+    "family": "logistic_no_whales",
+    "kind": "model",
+    "model": "logistic_no_whales",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "edge": 0.08
+   },
+   "name": "logistic_no_whales/model taker t=30-120s {'edge': 0.08}",
+   "validation": {
+    "trades": 216,
+    "orders": 650,
+    "fill_rate": 0.332,
+    "partial_fills": 6,
+    "win_rate": 0.6019,
+    "profit_factor": 0.972,
+    "net": -11.62,
+    "fees": 20.76,
+    "max_drawdown": 81.35,
+    "avg_win": 3.088,
+    "avg_loss": -4.803,
+    "mean": -0.0538,
+    "se": 0.2828,
+    "score": -0.3366,
+    "avg_entry": 0.591
+   }
+  },
+  "boosted": {
+   "spec": {
+    "family": "boosted",
+    "kind": "model",
+    "model": "boosted",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "edge": 0.05
+   },
+   "name": "boosted/model taker t=30-120s {'edge': 0.05}",
+   "validation": {
+    "trades": 538,
+    "orders": 1431,
+    "fill_rate": 0.376,
+    "partial_fills": 37,
+    "win_rate": 0.4721,
+    "profit_factor": 0.957,
+    "net": -57.6,
+    "fees": 63.42,
+    "max_drawdown": 116.87,
+    "avg_win": 4.994,
+    "avg_loss": -4.669,
+    "mean": -0.1071,
+    "se": 0.2399,
+    "score": -0.3469,
+    "avg_entry": 0.477
+   }
+  },
+  "fair_value": {
+   "spec": {
+    "family": "fair_value",
+    "kind": "model",
+    "model": "fair_value",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "edge": 0.02
+   },
+   "name": "fair_value/model taker t=30-120s {'edge': 0.02}",
+   "validation": {
+    "trades": 2109,
+    "orders": 4115,
+    "fill_rate": 0.513,
+    "partial_fills": 119,
+    "win_rate": 0.4395,
+    "profit_factor": 0.838,
+    "net": -893.57,
+    "fees": 259.12,
+    "max_drawdown": 971.99,
+    "avg_win": 4.991,
+    "avg_loss": -4.67,
+    "mean": -0.4237,
+    "se": 0.1296,
+    "score": -0.5533,
+    "avg_entry": 0.455
+   }
+  }
+ },
+ "thresholds": [
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 55,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 55, 'groups': 2}",
+   "validation": {
+    "trades": 1630,
+    "orders": 3281,
+    "fill_rate": 0.497,
+    "partial_fills": 78,
+    "win_rate": 0.5055,
+    "profit_factor": 0.886,
+    "net": -431.5,
+    "fees": 179.55,
+    "max_drawdown": 457.75,
+    "avg_win": 4.087,
+    "avg_loss": -4.714,
+    "mean": -0.2647,
+    "se": 0.123,
+    "score": -0.3878,
+    "avg_entry": 0.518
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 55,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 55, 'groups': 3}",
+   "validation": {
+    "trades": 881,
+    "orders": 1812,
+    "fill_rate": 0.486,
+    "partial_fills": 40,
+    "win_rate": 0.5346,
+    "profit_factor": 0.831,
+    "net": -326.47,
+    "fees": 89.1,
+    "max_drawdown": 354.79,
+    "avg_win": 3.402,
+    "avg_loss": -4.704,
+    "mean": -0.3706,
+    "se": 0.1514,
+    "score": -0.522,
+    "avg_entry": 0.558
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 55,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 55, 'groups': 2}",
+   "validation": {
+    "trades": 1334,
+    "orders": 2710,
+    "fill_rate": 0.492,
+    "partial_fills": 67,
+    "win_rate": 0.515,
+    "profit_factor": 0.873,
+    "net": -389.15,
+    "fees": 144.19,
+    "max_drawdown": 405.52,
+    "avg_win": 3.911,
+    "avg_loss": -4.755,
+    "mean": -0.2917,
+    "se": 0.1323,
+    "score": -0.424,
+    "avg_entry": 0.532
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 55,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 55, 'groups': 3}",
+   "validation": {
+    "trades": 695,
+    "orders": 1414,
+    "fill_rate": 0.492,
+    "partial_fills": 30,
+    "win_rate": 0.554,
+    "profit_factor": 0.852,
+    "net": -218.6,
+    "fees": 68.84,
+    "max_drawdown": 247.73,
+    "avg_win": 3.257,
+    "avg_loss": -4.75,
+    "mean": -0.3145,
+    "se": 0.1655,
+    "score": -0.48,
+    "avg_entry": 0.571
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 55,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 55, 'groups': 2}",
+   "validation": {
+    "trades": 764,
+    "orders": 1447,
+    "fill_rate": 0.528,
+    "partial_fills": 46,
+    "win_rate": 0.4856,
+    "profit_factor": 0.936,
+    "net": -115.3,
+    "fees": 87.18,
+    "max_drawdown": 196.35,
+    "avg_win": 4.544,
+    "avg_loss": -4.583,
+    "mean": -0.1509,
+    "se": 0.1919,
+    "score": -0.3428,
+    "avg_entry": 0.482
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 55,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 55, 'groups': 3}",
+   "validation": {
+    "trades": 344,
+    "orders": 702,
+    "fill_rate": 0.49,
+    "partial_fills": 20,
+    "win_rate": 0.5233,
+    "profit_factor": 0.919,
+    "net": -60.59,
+    "fees": 36.1,
+    "max_drawdown": 93.51,
+    "avg_win": 3.842,
+    "avg_loss": -4.586,
+    "mean": -0.1761,
+    "se": 0.2641,
+    "score": -0.4403,
+    "avg_entry": 0.531
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 60,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 60, 'groups': 2}",
+   "validation": {
+    "trades": 1555,
+    "orders": 3136,
+    "fill_rate": 0.496,
+    "partial_fills": 76,
+    "win_rate": 0.51,
+    "profit_factor": 0.881,
+    "net": -427.16,
+    "fees": 169.12,
+    "max_drawdown": 452.2,
+    "avg_win": 3.983,
+    "avg_loss": -4.706,
+    "mean": -0.2747,
+    "se": 0.1243,
+    "score": -0.399,
+    "avg_entry": 0.524
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 60,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 60, 'groups': 3}",
+   "validation": {
+    "trades": 881,
+    "orders": 1811,
+    "fill_rate": 0.486,
+    "partial_fills": 40,
+    "win_rate": 0.5346,
+    "profit_factor": 0.831,
+    "net": -326.47,
+    "fees": 89.1,
+    "max_drawdown": 354.79,
+    "avg_win": 3.402,
+    "avg_loss": -4.704,
+    "mean": -0.3706,
+    "se": 0.1514,
+    "score": -0.522,
+    "avg_entry": 0.558
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 60,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 60, 'groups': 2}",
+   "validation": {
+    "trades": 1259,
+    "orders": 2570,
+    "fill_rate": 0.49,
+    "partial_fills": 65,
+    "win_rate": 0.521,
+    "profit_factor": 0.874,
+    "net": -360.88,
+    "fees": 133.92,
+    "max_drawdown": 377.45,
+    "avg_win": 3.809,
+    "avg_loss": -4.743,
+    "mean": -0.2866,
+    "se": 0.1345,
+    "score": -0.4212,
+    "avg_entry": 0.539
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 60,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 60, 'groups': 3}",
+   "validation": {
+    "trades": 695,
+    "orders": 1414,
+    "fill_rate": 0.492,
+    "partial_fills": 30,
+    "win_rate": 0.554,
+    "profit_factor": 0.852,
+    "net": -218.6,
+    "fees": 68.84,
+    "max_drawdown": 247.73,
+    "avg_win": 3.257,
+    "avg_loss": -4.75,
+    "mean": -0.3145,
+    "se": 0.1655,
+    "score": -0.48,
+    "avg_entry": 0.571
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 60,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 60, 'groups': 2}",
+   "validation": {
+    "trades": 714,
+    "orders": 1359,
+    "fill_rate": 0.525,
+    "partial_fills": 39,
+    "win_rate": 0.4916,
+    "profit_factor": 0.929,
+    "net": -118.13,
+    "fees": 80.7,
+    "max_drawdown": 174.07,
+    "avg_win": 4.417,
+    "avg_loss": -4.597,
+    "mean": -0.1654,
+    "se": 0.1955,
+    "score": -0.3609,
+    "avg_entry": 0.49
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 60,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 60, 'groups': 3}",
+   "validation": {
+    "trades": 344,
+    "orders": 701,
+    "fill_rate": 0.491,
+    "partial_fills": 19,
+    "win_rate": 0.5233,
+    "profit_factor": 0.921,
+    "net": -59.7,
+    "fees": 36.13,
+    "max_drawdown": 92.62,
+    "avg_win": 3.847,
+    "avg_loss": -4.586,
+    "mean": -0.1735,
+    "se": 0.2642,
+    "score": -0.4377,
+    "avg_entry": 0.531
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 65,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 65, 'groups': 2}",
+   "validation": {
+    "trades": 1347,
+    "orders": 2769,
+    "fill_rate": 0.486,
+    "partial_fills": 60,
+    "win_rate": 0.5189,
+    "profit_factor": 0.889,
+    "net": -334.51,
+    "fees": 142.35,
+    "max_drawdown": 363.88,
+    "avg_win": 3.849,
+    "avg_loss": -4.669,
+    "mean": -0.2483,
+    "se": 0.1313,
+    "score": -0.3797,
+    "avg_entry": 0.535
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 65,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 65, 'groups': 3}",
+   "validation": {
+    "trades": 862,
+    "orders": 1778,
+    "fill_rate": 0.485,
+    "partial_fills": 41,
+    "win_rate": 0.5371,
+    "profit_factor": 0.84,
+    "net": -299.41,
+    "fees": 86.71,
+    "max_drawdown": 325.68,
+    "avg_win": 3.391,
+    "avg_loss": -4.685,
+    "mean": -0.3473,
+    "se": 0.1522,
+    "score": -0.4995,
+    "avg_entry": 0.559
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 65,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 65, 'groups': 2}",
+   "validation": {
+    "trades": 1079,
+    "orders": 2235,
+    "fill_rate": 0.483,
+    "partial_fills": 48,
+    "win_rate": 0.5329,
+    "profit_factor": 0.875,
+    "net": -298.41,
+    "fees": 111.45,
+    "max_drawdown": 322.08,
+    "avg_win": 3.641,
+    "avg_loss": -4.746,
+    "mean": -0.2766,
+    "se": 0.142,
+    "score": -0.4186,
+    "avg_entry": 0.554
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 65,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 65, 'groups': 3}",
+   "validation": {
+    "trades": 681,
+    "orders": 1386,
+    "fill_rate": 0.491,
+    "partial_fills": 30,
+    "win_rate": 0.5551,
+    "profit_factor": 0.848,
+    "net": -217.75,
+    "fees": 67.19,
+    "max_drawdown": 240.38,
+    "avg_win": 3.223,
+    "avg_loss": -4.739,
+    "mean": -0.3198,
+    "se": 0.165,
+    "score": -0.4848,
+    "avg_entry": 0.572
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 65,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 65, 'groups': 2}",
+   "validation": {
+    "trades": 579,
+    "orders": 1120,
+    "fill_rate": 0.517,
+    "partial_fills": 28,
+    "win_rate": 0.5009,
+    "profit_factor": 0.955,
+    "net": -59.43,
+    "fees": 63.61,
+    "max_drawdown": 116.39,
+    "avg_win": 4.299,
+    "avg_loss": -4.52,
+    "mean": -0.1026,
+    "se": 0.2145,
+    "score": -0.3172,
+    "avg_entry": 0.5
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 65,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 65, 'groups': 3}",
+   "validation": {
+    "trades": 328,
+    "orders": 676,
+    "fill_rate": 0.485,
+    "partial_fills": 18,
+    "win_rate": 0.5274,
+    "profit_factor": 0.943,
+    "net": -40.17,
+    "fees": 34.24,
+    "max_drawdown": 85.53,
+    "avg_win": 3.861,
+    "avg_loss": -4.569,
+    "mean": -0.1225,
+    "se": 0.2708,
+    "score": -0.3932,
+    "avg_entry": 0.533
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 70,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 70, 'groups': 2}",
+   "validation": {
+    "trades": 1029,
+    "orders": 2169,
+    "fill_rate": 0.474,
+    "partial_fills": 41,
+    "win_rate": 0.55,
+    "profit_factor": 0.914,
+    "net": -187.51,
+    "fees": 102.94,
+    "max_drawdown": 213.53,
+    "avg_win": 3.512,
+    "avg_loss": -4.699,
+    "mean": -0.1822,
+    "se": 0.144,
+    "score": -0.3262,
+    "avg_entry": 0.563
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 70,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 70, 'groups': 3}",
+   "validation": {
+    "trades": 774,
+    "orders": 1609,
+    "fill_rate": 0.481,
+    "partial_fills": 32,
+    "win_rate": 0.5556,
+    "profit_factor": 0.887,
+    "net": -184.44,
+    "fees": 76.34,
+    "max_drawdown": 207.57,
+    "avg_win": 3.355,
+    "avg_loss": -4.73,
+    "mean": -0.2383,
+    "se": 0.1617,
+    "score": -0.4,
+    "avg_entry": 0.571
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 70,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 70, 'groups': 2}",
+   "validation": {
+    "trades": 825,
+    "orders": 1739,
+    "fill_rate": 0.474,
+    "partial_fills": 35,
+    "win_rate": 0.5491,
+    "profit_factor": 0.827,
+    "net": -306.5,
+    "fees": 81.07,
+    "max_drawdown": 333.49,
+    "avg_win": 3.229,
+    "avg_loss": -4.757,
+    "mean": -0.3715,
+    "se": 0.1528,
+    "score": -0.5243,
+    "avg_entry": 0.576
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 70,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 70, 'groups': 3}",
+   "validation": {
+    "trades": 612,
+    "orders": 1258,
+    "fill_rate": 0.486,
+    "partial_fills": 25,
+    "win_rate": 0.567,
+    "profit_factor": 0.853,
+    "net": -185.59,
+    "fees": 59.44,
+    "max_drawdown": 205.09,
+    "avg_win": 3.111,
+    "avg_loss": -4.773,
+    "mean": -0.3033,
+    "se": 0.1715,
+    "score": -0.4748,
+    "avg_entry": 0.581
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 70,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 70, 'groups': 2}",
+   "validation": {
+    "trades": 410,
+    "orders": 792,
+    "fill_rate": 0.518,
+    "partial_fills": 15,
+    "win_rate": 0.5512,
+    "profit_factor": 1.094,
+    "net": 78.79,
+    "fees": 42.6,
+    "max_drawdown": 66.53,
+    "avg_win": 4.056,
+    "avg_loss": -4.553,
+    "mean": 0.1922,
+    "se": 0.2471,
+    "score": -0.0549,
+    "avg_entry": 0.531
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 70,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 70, 'groups': 3}",
+   "validation": {
+    "trades": 289,
+    "orders": 586,
+    "fill_rate": 0.493,
+    "partial_fills": 13,
+    "win_rate": 0.5502,
+    "profit_factor": 1.023,
+    "net": 13.82,
+    "fees": 29.41,
+    "max_drawdown": 52.56,
+    "avg_win": 3.862,
+    "avg_loss": -4.617,
+    "mean": 0.0478,
+    "se": 0.2915,
+    "score": -0.2437,
+    "avg_entry": 0.549
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 75,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 75, 'groups': 2}",
+   "validation": {
+    "trades": 731,
+    "orders": 1530,
+    "fill_rate": 0.478,
+    "partial_fills": 30,
+    "win_rate": 0.565,
+    "profit_factor": 0.856,
+    "net": -216.01,
+    "fees": 69.09,
+    "max_drawdown": 233.75,
+    "avg_win": 3.113,
+    "avg_loss": -4.723,
+    "mean": -0.2955,
+    "se": 0.1582,
+    "score": -0.4537,
+    "avg_entry": 0.588
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 75,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 75, 'groups': 3}",
+   "validation": {
+    "trades": 603,
+    "orders": 1257,
+    "fill_rate": 0.48,
+    "partial_fills": 25,
+    "win_rate": 0.5638,
+    "profit_factor": 0.833,
+    "net": -207.88,
+    "fees": 57.17,
+    "max_drawdown": 222.26,
+    "avg_win": 3.059,
+    "avg_loss": -4.745,
+    "mean": -0.3447,
+    "se": 0.1714,
+    "score": -0.5161,
+    "avg_entry": 0.588
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 75,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 75, 'groups': 2}",
+   "validation": {
+    "trades": 588,
+    "orders": 1250,
+    "fill_rate": 0.47,
+    "partial_fills": 26,
+    "win_rate": 0.5731,
+    "profit_factor": 0.824,
+    "net": -209.99,
+    "fees": 54.23,
+    "max_drawdown": 223.68,
+    "avg_win": 2.927,
+    "avg_loss": -4.767,
+    "mean": -0.3571,
+    "se": 0.1709,
+    "score": -0.528,
+    "avg_entry": 0.601
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 75,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 75, 'groups': 3}",
+   "validation": {
+    "trades": 477,
+    "orders": 1003,
+    "fill_rate": 0.476,
+    "partial_fills": 21,
+    "win_rate": 0.5828,
+    "profit_factor": 0.858,
+    "net": -135.59,
+    "fees": 44.27,
+    "max_drawdown": 149.24,
+    "avg_win": 2.936,
+    "avg_loss": -4.783,
+    "mean": -0.2843,
+    "se": 0.1882,
+    "score": -0.4724,
+    "avg_entry": 0.6
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 75,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 75, 'groups': 2}",
+   "validation": {
+    "trades": 254,
+    "orders": 488,
+    "fill_rate": 0.52,
+    "partial_fills": 8,
+    "win_rate": 0.5669,
+    "profit_factor": 0.978,
+    "net": -11.38,
+    "fees": 25.11,
+    "max_drawdown": 82.89,
+    "avg_win": 3.444,
+    "avg_loss": -4.611,
+    "mean": -0.0448,
+    "se": 0.2813,
+    "score": -0.3261,
+    "avg_entry": 0.56
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 75,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 75, 'groups': 3}",
+   "validation": {
+    "trades": 212,
+    "orders": 412,
+    "fill_rate": 0.515,
+    "partial_fills": 7,
+    "win_rate": 0.5613,
+    "profit_factor": 0.893,
+    "net": -46.08,
+    "fees": 20.94,
+    "max_drawdown": 81.13,
+    "avg_win": 3.238,
+    "avg_loss": -4.638,
+    "mean": -0.2174,
+    "se": 0.2983,
+    "score": -0.5156,
+    "avg_entry": 0.564
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 80,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 80, 'groups': 2}",
+   "validation": {
+    "trades": 450,
+    "orders": 933,
+    "fill_rate": 0.482,
+    "partial_fills": 16,
+    "win_rate": 0.6267,
+    "profit_factor": 0.999,
+    "net": -0.57,
+    "fees": 39.69,
+    "max_drawdown": 81.47,
+    "avg_win": 2.837,
+    "avg_loss": -4.765,
+    "mean": -0.0013,
+    "se": 0.1883,
+    "score": -0.1896,
+    "avg_entry": 0.619
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 80,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-210s {'confidence': 80, 'groups': 3}",
+   "validation": {
+    "trades": 405,
+    "orders": 815,
+    "fill_rate": 0.497,
+    "partial_fills": 14,
+    "win_rate": 0.6173,
+    "profit_factor": 0.951,
+    "net": -36.48,
+    "fees": 35.8,
+    "max_drawdown": 78.39,
+    "avg_win": 2.81,
+    "avg_loss": -4.767,
+    "mean": -0.0901,
+    "se": 0.1977,
+    "score": -0.2877,
+    "avg_entry": 0.62
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 80,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 80, 'groups': 2}",
+   "validation": {
+    "trades": 368,
+    "orders": 783,
+    "fill_rate": 0.47,
+    "partial_fills": 13,
+    "win_rate": 0.6332,
+    "profit_factor": 0.956,
+    "net": -28.28,
+    "fees": 31.59,
+    "max_drawdown": 71.32,
+    "avg_win": 2.665,
+    "avg_loss": -4.81,
+    "mean": -0.0769,
+    "se": 0.2017,
+    "score": -0.2786,
+    "avg_entry": 0.633
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 80,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=30-120s {'confidence': 80, 'groups': 3}",
+   "validation": {
+    "trades": 326,
+    "orders": 670,
+    "fill_rate": 0.487,
+    "partial_fills": 10,
+    "win_rate": 0.6288,
+    "profit_factor": 0.955,
+    "net": -26.07,
+    "fees": 28.16,
+    "max_drawdown": 65.77,
+    "avg_win": 2.716,
+    "avg_loss": -4.817,
+    "mean": -0.08,
+    "se": 0.217,
+    "score": -0.2969,
+    "avg_entry": 0.631
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 80,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 80, 'groups': 2}",
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.6434,
+    "profit_factor": 1.298,
+    "net": 64.01,
+    "fees": 12.31,
+    "max_drawdown": 28.19,
+    "avg_win": 3.357,
+    "avg_loss": -4.665,
+    "mean": 0.4962,
+    "se": 0.3798,
+    "score": 0.1165,
+    "avg_entry": 0.583
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "taker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 80,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine taker t=130-210s {'confidence': 80, 'groups': 3}",
+   "validation": {
+    "trades": 115,
+    "orders": 228,
+    "fill_rate": 0.504,
+    "partial_fills": 4,
+    "win_rate": 0.6435,
+    "profit_factor": 1.208,
+    "net": 39.58,
+    "fees": 10.78,
+    "max_drawdown": 30.88,
+    "avg_win": 3.112,
+    "avg_loss": -4.651,
+    "mean": 0.3442,
+    "se": 0.3854,
+    "score": -0.0412,
+    "avg_entry": 0.592
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 55,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 55, 'groups': 2}",
+   "validation": {
+    "trades": 1721,
+    "orders": 2637,
+    "fill_rate": 0.653,
+    "partial_fills": 21,
+    "win_rate": 0.4997,
+    "profit_factor": 0.847,
+    "net": -652.78,
+    "fees": 0.0,
+    "max_drawdown": 703.27,
+    "avg_win": 4.217,
+    "avg_loss": -4.97,
+    "mean": -0.3793,
+    "se": 0.1233,
+    "score": -0.5026,
+    "avg_entry": 0.533
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 55,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 55, 'groups': 3}",
+   "validation": {
+    "trades": 959,
+    "orders": 1526,
+    "fill_rate": 0.628,
+    "partial_fills": 13,
+    "win_rate": 0.5182,
+    "profit_factor": 0.752,
+    "net": -571.6,
+    "fees": 0.0,
+    "max_drawdown": 595.81,
+    "avg_win": 3.479,
+    "avg_loss": -4.98,
+    "mean": -0.596,
+    "se": 0.1482,
+    "score": -0.7442,
+    "avg_entry": 0.575
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 55,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 55, 'groups': 2}",
+   "validation": {
+    "trades": 1422,
+    "orders": 2197,
+    "fill_rate": 0.647,
+    "partial_fills": 19,
+    "win_rate": 0.5049,
+    "profit_factor": 0.842,
+    "net": -551.94,
+    "fees": 0.0,
+    "max_drawdown": 588.49,
+    "avg_win": 4.1,
+    "avg_loss": -4.966,
+    "mean": -0.3881,
+    "se": 0.1326,
+    "score": -0.5207,
+    "avg_entry": 0.542
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 55,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 55, 'groups': 3}",
+   "validation": {
+    "trades": 755,
+    "orders": 1194,
+    "fill_rate": 0.632,
+    "partial_fills": 9,
+    "win_rate": 0.5298,
+    "profit_factor": 0.778,
+    "net": -391.82,
+    "fees": 0.0,
+    "max_drawdown": 417.8,
+    "avg_win": 3.438,
+    "avg_loss": -4.978,
+    "mean": -0.519,
+    "se": 0.1647,
+    "score": -0.6837,
+    "avg_entry": 0.583
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 55,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 55, 'groups': 2}",
+   "validation": {
+    "trades": 852,
+    "orders": 1228,
+    "fill_rate": 0.694,
+    "partial_fills": 13,
+    "win_rate": 0.4847,
+    "profit_factor": 0.834,
+    "net": -362.11,
+    "fees": 0.0,
+    "max_drawdown": 405.9,
+    "avg_win": 4.411,
+    "avg_loss": -4.975,
+    "mean": -0.425,
+    "se": 0.1839,
+    "score": -0.6089,
+    "avg_entry": 0.516
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 55,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 55, 'groups': 3}",
+   "validation": {
+    "trades": 399,
+    "orders": 613,
+    "fill_rate": 0.651,
+    "partial_fills": 8,
+    "win_rate": 0.5213,
+    "profit_factor": 0.811,
+    "net": -179.86,
+    "fees": 0.0,
+    "max_drawdown": 209.16,
+    "avg_win": 3.705,
+    "avg_loss": -4.976,
+    "mean": -0.4508,
+    "se": 0.2491,
+    "score": -0.6999,
+    "avg_entry": 0.565
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 60,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 60, 'groups': 2}",
+   "validation": {
+    "trades": 1652,
+    "orders": 2542,
+    "fill_rate": 0.65,
+    "partial_fills": 21,
+    "win_rate": 0.5036,
+    "profit_factor": 0.838,
+    "net": -662.53,
+    "fees": 0.0,
+    "max_drawdown": 684.81,
+    "avg_win": 4.107,
+    "avg_loss": -4.975,
+    "mean": -0.401,
+    "se": 0.1242,
+    "score": -0.5252,
+    "avg_entry": 0.54
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 60,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 60, 'groups': 3}",
+   "validation": {
+    "trades": 960,
+    "orders": 1526,
+    "fill_rate": 0.629,
+    "partial_fills": 13,
+    "win_rate": 0.5177,
+    "profit_factor": 0.75,
+    "net": -576.6,
+    "fees": 0.0,
+    "max_drawdown": 600.81,
+    "avg_win": 3.479,
+    "avg_loss": -4.98,
+    "mean": -0.6006,
+    "se": 0.1481,
+    "score": -0.7487,
+    "avg_entry": 0.574
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 60,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 60, 'groups': 2}",
+   "validation": {
+    "trades": 1347,
+    "orders": 2107,
+    "fill_rate": 0.639,
+    "partial_fills": 18,
+    "win_rate": 0.5115,
+    "profit_factor": 0.834,
+    "net": -541.85,
+    "fees": 0.0,
+    "max_drawdown": 570.26,
+    "avg_win": 3.962,
+    "avg_loss": -4.972,
+    "mean": -0.4023,
+    "se": 0.1339,
+    "score": -0.5361,
+    "avg_entry": 0.551
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 60,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 60, 'groups': 3}",
+   "validation": {
+    "trades": 755,
+    "orders": 1194,
+    "fill_rate": 0.632,
+    "partial_fills": 9,
+    "win_rate": 0.5298,
+    "profit_factor": 0.778,
+    "net": -391.82,
+    "fees": 0.0,
+    "max_drawdown": 417.8,
+    "avg_win": 3.438,
+    "avg_loss": -4.978,
+    "mean": -0.519,
+    "se": 0.1647,
+    "score": -0.6837,
+    "avg_entry": 0.583
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 60,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 60, 'groups': 2}",
+   "validation": {
+    "trades": 803,
+    "orders": 1160,
+    "fill_rate": 0.692,
+    "partial_fills": 11,
+    "win_rate": 0.4907,
+    "profit_factor": 0.832,
+    "net": -341.94,
+    "fees": 0.0,
+    "max_drawdown": 358.69,
+    "avg_win": 4.307,
+    "avg_loss": -4.985,
+    "mean": -0.4258,
+    "se": 0.1879,
+    "score": -0.6137,
+    "avg_entry": 0.526
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 60,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 60, 'groups': 3}",
+   "validation": {
+    "trades": 400,
+    "orders": 613,
+    "fill_rate": 0.653,
+    "partial_fills": 8,
+    "win_rate": 0.52,
+    "profit_factor": 0.807,
+    "net": -184.74,
+    "fees": 0.0,
+    "max_drawdown": 214.03,
+    "avg_win": 3.705,
+    "avg_loss": -4.976,
+    "mean": -0.4618,
+    "se": 0.2488,
+    "score": -0.7106,
+    "avg_entry": 0.564
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 65,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 65, 'groups': 2}",
+   "validation": {
+    "trades": 1437,
+    "orders": 2248,
+    "fill_rate": 0.639,
+    "partial_fills": 21,
+    "win_rate": 0.5164,
+    "profit_factor": 0.851,
+    "net": -513.25,
+    "fees": 0.0,
+    "max_drawdown": 546.93,
+    "avg_win": 3.965,
+    "avg_loss": -4.971,
+    "mean": -0.3572,
+    "se": 0.1305,
+    "score": -0.4877,
+    "avg_entry": 0.553
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 65,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 65, 'groups': 3}",
+   "validation": {
+    "trades": 933,
+    "orders": 1492,
+    "fill_rate": 0.625,
+    "partial_fills": 13,
+    "win_rate": 0.5209,
+    "profit_factor": 0.754,
+    "net": -548.12,
+    "fees": 0.0,
+    "max_drawdown": 573.5,
+    "avg_win": 3.452,
+    "avg_loss": -4.979,
+    "mean": -0.5875,
+    "se": 0.149,
+    "score": -0.7365,
+    "avg_entry": 0.577
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 65,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 65, 'groups': 2}",
+   "validation": {
+    "trades": 1162,
+    "orders": 1837,
+    "fill_rate": 0.633,
+    "partial_fills": 18,
+    "win_rate": 0.5267,
+    "profit_factor": 0.844,
+    "net": -425.89,
+    "fees": 0.0,
+    "max_drawdown": 466.8,
+    "avg_win": 3.768,
+    "avg_loss": -4.967,
+    "mean": -0.3665,
+    "se": 0.1395,
+    "score": -0.506,
+    "avg_entry": 0.566
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 65,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 65, 'groups': 3}",
+   "validation": {
+    "trades": 739,
+    "orders": 1168,
+    "fill_rate": 0.633,
+    "partial_fills": 9,
+    "win_rate": 0.5332,
+    "profit_factor": 0.778,
+    "net": -381.79,
+    "fees": 0.0,
+    "max_drawdown": 408.94,
+    "avg_win": 3.389,
+    "avg_loss": -4.977,
+    "mean": -0.5166,
+    "se": 0.1641,
+    "score": -0.6807,
+    "avg_entry": 0.585
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 65,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 65, 'groups': 2}",
+   "validation": {
+    "trades": 654,
+    "orders": 965,
+    "fill_rate": 0.678,
+    "partial_fills": 9,
+    "win_rate": 0.5031,
+    "profit_factor": 0.849,
+    "net": -244.68,
+    "fees": 0.0,
+    "max_drawdown": 261.19,
+    "avg_win": 4.177,
+    "avg_loss": -4.981,
+    "mean": -0.3741,
+    "se": 0.2065,
+    "score": -0.5806,
+    "avg_entry": 0.539
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 65,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 65, 'groups': 3}",
+   "validation": {
+    "trades": 383,
+    "orders": 589,
+    "fill_rate": 0.65,
+    "partial_fills": 8,
+    "win_rate": 0.5274,
+    "profit_factor": 0.822,
+    "net": -160.02,
+    "fees": 0.0,
+    "max_drawdown": 187.43,
+    "avg_win": 3.666,
+    "avg_loss": -4.975,
+    "mean": -0.4178,
+    "se": 0.2527,
+    "score": -0.6705,
+    "avg_entry": 0.569
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 70,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 70, 'groups': 2}",
+   "validation": {
+    "trades": 1104,
+    "orders": 1774,
+    "fill_rate": 0.622,
+    "partial_fills": 19,
+    "win_rate": 0.5362,
+    "profit_factor": 0.83,
+    "net": -432.81,
+    "fees": 0.0,
+    "max_drawdown": 454.84,
+    "avg_win": 3.564,
+    "avg_loss": -4.966,
+    "mean": -0.392,
+    "se": 0.1404,
+    "score": -0.5325,
+    "avg_entry": 0.578
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 70,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 70, 'groups': 3}",
+   "validation": {
+    "trades": 844,
+    "orders": 1354,
+    "fill_rate": 0.623,
+    "partial_fills": 13,
+    "win_rate": 0.5355,
+    "profit_factor": 0.796,
+    "net": -396.67,
+    "fees": 0.0,
+    "max_drawdown": 416.6,
+    "avg_win": 3.428,
+    "avg_loss": -4.965,
+    "mean": -0.47,
+    "se": 0.1574,
+    "score": -0.6274,
+    "avg_entry": 0.587
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 70,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 70, 'groups': 2}",
+   "validation": {
+    "trades": 894,
+    "orders": 1430,
+    "fill_rate": 0.625,
+    "partial_fills": 15,
+    "win_rate": 0.5336,
+    "profit_factor": 0.759,
+    "net": -498.37,
+    "fees": 0.0,
+    "max_drawdown": 517.8,
+    "avg_win": 3.295,
+    "avg_loss": -4.965,
+    "mean": -0.5575,
+    "se": 0.1473,
+    "score": -0.7048,
+    "avg_entry": 0.587
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 70,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 70, 'groups': 3}",
+   "validation": {
+    "trades": 664,
+    "orders": 1056,
+    "fill_rate": 0.629,
+    "partial_fills": 10,
+    "win_rate": 0.5437,
+    "profit_factor": 0.787,
+    "net": -320.86,
+    "fees": 0.0,
+    "max_drawdown": 338.72,
+    "avg_win": 3.277,
+    "avg_loss": -4.963,
+    "mean": -0.4832,
+    "se": 0.1703,
+    "score": -0.6536,
+    "avg_entry": 0.592
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 70,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 70, 'groups': 2}",
+   "validation": {
+    "trades": 466,
+    "orders": 696,
+    "fill_rate": 0.67,
+    "partial_fills": 7,
+    "win_rate": 0.5472,
+    "profit_factor": 0.966,
+    "net": -36.22,
+    "fees": 0.0,
+    "max_drawdown": 93.6,
+    "avg_win": 3.984,
+    "avg_loss": -4.986,
+    "mean": -0.0777,
+    "se": 0.2388,
+    "score": -0.3165,
+    "avg_entry": 0.565
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 70,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 70, 'groups': 3}",
+   "validation": {
+    "trades": 338,
+    "orders": 516,
+    "fill_rate": 0.655,
+    "partial_fills": 6,
+    "win_rate": 0.5444,
+    "profit_factor": 0.894,
+    "net": -81.52,
+    "fees": 0.0,
+    "max_drawdown": 110.35,
+    "avg_win": 3.72,
+    "avg_loss": -4.974,
+    "mean": -0.2412,
+    "se": 0.2731,
+    "score": -0.5143,
+    "avg_entry": 0.581
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 75,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 75, 'groups': 2}",
+   "validation": {
+    "trades": 798,
+    "orders": 1300,
+    "fill_rate": 0.614,
+    "partial_fills": 13,
+    "win_rate": 0.5501,
+    "profit_factor": 0.786,
+    "net": -381.14,
+    "fees": 0.0,
+    "max_drawdown": 395.16,
+    "avg_win": 3.192,
+    "avg_loss": -4.965,
+    "mean": -0.4776,
+    "se": 0.1544,
+    "score": -0.632,
+    "avg_entry": 0.603
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 75,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 75, 'groups': 3}",
+   "validation": {
+    "trades": 663,
+    "orders": 1080,
+    "fill_rate": 0.614,
+    "partial_fills": 11,
+    "win_rate": 0.543,
+    "profit_factor": 0.75,
+    "net": -375.88,
+    "fees": 0.0,
+    "max_drawdown": 386.58,
+    "avg_win": 3.136,
+    "avg_loss": -4.966,
+    "mean": -0.5669,
+    "se": 0.1674,
+    "score": -0.7343,
+    "avg_entry": 0.604
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 75,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 75, 'groups': 2}",
+   "validation": {
+    "trades": 638,
+    "orders": 1044,
+    "fill_rate": 0.611,
+    "partial_fills": 9,
+    "win_rate": 0.5549,
+    "profit_factor": 0.779,
+    "net": -310.94,
+    "fees": 0.0,
+    "max_drawdown": 318.0,
+    "avg_win": 3.105,
+    "avg_loss": -4.965,
+    "mean": -0.4874,
+    "se": 0.1689,
+    "score": -0.6563,
+    "avg_entry": 0.611
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 75,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 75, 'groups': 3}",
+   "validation": {
+    "trades": 518,
+    "orders": 845,
+    "fill_rate": 0.613,
+    "partial_fills": 8,
+    "win_rate": 0.556,
+    "profit_factor": 0.792,
+    "net": -238.04,
+    "fees": 0.0,
+    "max_drawdown": 243.57,
+    "avg_win": 3.14,
+    "avg_loss": -4.967,
+    "mean": -0.4595,
+    "se": 0.1881,
+    "score": -0.6476,
+    "avg_entry": 0.609
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 75,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 75, 'groups': 2}",
+   "validation": {
+    "trades": 288,
+    "orders": 446,
+    "fill_rate": 0.646,
+    "partial_fills": 6,
+    "win_rate": 0.5625,
+    "profit_factor": 0.854,
+    "net": -91.46,
+    "fees": 0.0,
+    "max_drawdown": 145.12,
+    "avg_win": 3.3,
+    "avg_loss": -4.969,
+    "mean": -0.3176,
+    "se": 0.2723,
+    "score": -0.5899,
+    "avg_entry": 0.595
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 75,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 75, 'groups': 3}",
+   "validation": {
+    "trades": 247,
+    "orders": 377,
+    "fill_rate": 0.655,
+    "partial_fills": 5,
+    "win_rate": 0.5506,
+    "profit_factor": 0.754,
+    "net": -135.75,
+    "fees": 0.0,
+    "max_drawdown": 143.57,
+    "avg_win": 3.054,
+    "avg_loss": -4.965,
+    "mean": -0.5496,
+    "se": 0.2833,
+    "score": -0.8329,
+    "avg_entry": 0.6
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 80,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 80, 'groups': 2}",
+   "validation": {
+    "trades": 499,
+    "orders": 807,
+    "fill_rate": 0.618,
+    "partial_fills": 8,
+    "win_rate": 0.6152,
+    "profit_factor": 0.92,
+    "net": -76.36,
+    "fees": 0.0,
+    "max_drawdown": 130.65,
+    "avg_win": 2.863,
+    "avg_loss": -4.975,
+    "mean": -0.153,
+    "se": 0.1832,
+    "score": -0.3362,
+    "avg_entry": 0.635
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     210
+    ],
+    "confidence": 80,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-210s {'confidence': 80, 'groups': 3}",
+   "validation": {
+    "trades": 446,
+    "orders": 713,
+    "fill_rate": 0.626,
+    "partial_fills": 6,
+    "win_rate": 0.6009,
+    "profit_factor": 0.88,
+    "net": -106.85,
+    "fees": 0.0,
+    "max_drawdown": 149.2,
+    "avg_win": 2.913,
+    "avg_loss": -4.986,
+    "mean": -0.2396,
+    "se": 0.1981,
+    "score": -0.4377,
+    "avg_entry": 0.634
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 80,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 80, 'groups': 2}",
+   "validation": {
+    "trades": 412,
+    "orders": 672,
+    "fill_rate": 0.613,
+    "partial_fills": 6,
+    "win_rate": 0.6189,
+    "profit_factor": 0.909,
+    "net": -71.15,
+    "fees": 0.0,
+    "max_drawdown": 132.6,
+    "avg_win": 2.784,
+    "avg_loss": -4.975,
+    "mean": -0.1727,
+    "se": 0.198,
+    "score": -0.3707,
+    "avg_entry": 0.64
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     30,
+     120
+    ],
+    "confidence": 80,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=30-120s {'confidence': 80, 'groups': 3}",
+   "validation": {
+    "trades": 363,
+    "orders": 583,
+    "fill_rate": 0.623,
+    "partial_fills": 5,
+    "win_rate": 0.6116,
+    "profit_factor": 0.899,
+    "net": -70.69,
+    "fees": 0.0,
+    "max_drawdown": 156.91,
+    "avg_win": 2.85,
+    "avg_loss": -4.988,
+    "mean": -0.1947,
+    "se": 0.2142,
+    "score": -0.4089,
+    "avg_entry": 0.638
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 80,
+    "groups": 2,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 80, 'groups': 2}",
+   "validation": {
+    "trades": 151,
+    "orders": 237,
+    "fill_rate": 0.637,
+    "partial_fills": 3,
+    "win_rate": 0.596,
+    "profit_factor": 0.882,
+    "net": -35.83,
+    "fees": 0.0,
+    "max_drawdown": 75.05,
+    "avg_win": 2.98,
+    "avg_loss": -4.985,
+    "mean": -0.2373,
+    "se": 0.3489,
+    "score": -0.5862,
+    "avg_entry": 0.627
+   }
+  },
+  {
+   "spec": {
+    "family": "engine",
+    "kind": "engine",
+    "style": "maker",
+    "window": [
+     130,
+     210
+    ],
+    "confidence": 80,
+    "groups": 3,
+    "prices": [
+     0.2,
+     0.8
+    ]
+   },
+   "name": "engine/engine maker t=130-210s {'confidence': 80, 'groups': 3}",
+   "validation": {
+    "trades": 135,
+    "orders": 213,
+    "fill_rate": 0.634,
+    "partial_fills": 2,
+    "win_rate": 0.6,
+    "profit_factor": 0.881,
+    "net": -31.95,
+    "fees": 0.0,
+    "max_drawdown": 65.25,
+    "avg_win": 2.928,
+    "avg_loss": -4.983,
+    "mean": -0.2367,
+    "se": 0.3767,
+    "score": -0.6134,
+    "avg_entry": 0.63
+   }
+  }
+ ],
+ "exits": [
+  {
+   "rule": {
+    "take_profit": null,
+    "stop": null,
+    "stop_style": "cross",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.6434,
+    "profit_factor": 1.298,
+    "net": 64.01,
+    "fees": 12.31,
+    "max_drawdown": 28.19,
+    "avg_win": 3.357,
+    "avg_loss": -4.665,
+    "mean": 0.4962,
+    "se": 0.3798,
+    "score": 0.1165,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 129,
+    "take_profit": 0,
+    "stop": 0,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": 0.1,
+    "stop": null,
+    "stop_style": "cross",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.8217,
+    "profit_factor": 0.774,
+    "net": -24.22,
+    "fees": 12.31,
+    "max_drawdown": 35.98,
+    "avg_win": 0.783,
+    "avg_loss": -4.663,
+    "mean": -0.1878,
+    "se": 0.1869,
+    "score": -0.3747,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 23,
+    "take_profit": 106,
+    "stop": 0,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": 0.2,
+    "stop": null,
+    "stop_style": "cross",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.7287,
+    "profit_factor": 0.915,
+    "net": -14.04,
+    "fees": 12.31,
+    "max_drawdown": 33.78,
+    "avg_win": 1.613,
+    "avg_loss": -4.734,
+    "mean": -0.1088,
+    "se": 0.2531,
+    "score": -0.362,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 35,
+    "take_profit": 94,
+    "stop": 0,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": 0.3,
+    "stop": null,
+    "stop_style": "cross",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.6822,
+    "profit_factor": 1.044,
+    "net": 8.61,
+    "fees": 12.31,
+    "max_drawdown": 33.62,
+    "avg_win": 2.297,
+    "avg_loss": -4.72,
+    "mean": 0.0667,
+    "se": 0.2959,
+    "score": -0.2291,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 41,
+    "take_profit": 88,
+    "stop": 0,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": null,
+    "stop": 0.12,
+    "stop_style": "cross",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.3798,
+    "profit_factor": 1.116,
+    "net": 15.67,
+    "fees": 19.57,
+    "max_drawdown": 20.9,
+    "avg_win": 3.082,
+    "avg_loss": -1.692,
+    "mean": 0.1215,
+    "se": 0.249,
+    "score": -0.1275,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 48,
+    "take_profit": 0,
+    "stop": 81,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": null,
+    "stop": 0.12,
+    "stop_style": "passive",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.3566,
+    "profit_factor": 0.933,
+    "net": -10.61,
+    "fees": 12.31,
+    "max_drawdown": 33.99,
+    "avg_win": 3.238,
+    "avg_loss": -1.923,
+    "mean": -0.0823,
+    "se": 0.2614,
+    "score": -0.3436,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 49,
+    "take_profit": 0,
+    "stop": 80,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": null,
+    "stop": 0.2,
+    "stop_style": "cross",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.4496,
+    "profit_factor": 1.005,
+    "net": 0.9,
+    "fees": 17.66,
+    "max_drawdown": 32.94,
+    "avg_win": 3.06,
+    "avg_loss": -2.487,
+    "mean": 0.007,
+    "se": 0.2872,
+    "score": -0.2802,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 58,
+    "take_profit": 0,
+    "stop": 71,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": null,
+    "stop": 0.2,
+    "stop_style": "passive",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.4264,
+    "profit_factor": 0.909,
+    "net": -17.69,
+    "fees": 12.31,
+    "max_drawdown": 41.83,
+    "avg_win": 3.204,
+    "avg_loss": -2.621,
+    "mean": -0.1371,
+    "se": 0.293,
+    "score": -0.4302,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 60,
+    "take_profit": 0,
+    "stop": 69,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": null,
+    "stop": 0.3,
+    "stop_style": "cross",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.5426,
+    "profit_factor": 1.333,
+    "net": 61.14,
+    "fees": 15.66,
+    "max_drawdown": 26.63,
+    "avg_win": 3.495,
+    "avg_loss": -3.11,
+    "mean": 0.4739,
+    "se": 0.3392,
+    "score": 0.1348,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 73,
+    "take_profit": 0,
+    "stop": 56,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": null,
+    "stop": 0.3,
+    "stop_style": "passive",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.5271,
+    "profit_factor": 1.204,
+    "net": 41.1,
+    "fees": 12.31,
+    "max_drawdown": 31.45,
+    "avg_win": 3.568,
+    "avg_loss": -3.303,
+    "mean": 0.3186,
+    "se": 0.3477,
+    "score": -0.0291,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 79,
+    "take_profit": 0,
+    "stop": 50,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": 0.1,
+    "stop": 0.12,
+    "stop_style": "passive",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.5891,
+    "profit_factor": 0.562,
+    "net": -45.43,
+    "fees": 12.31,
+    "max_drawdown": 46.15,
+    "avg_win": 0.768,
+    "avg_loss": -1.958,
+    "mean": -0.3522,
+    "se": 0.1326,
+    "score": -0.4848,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 2,
+    "take_profit": 76,
+    "stop": 51,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": 0.1,
+    "stop": 0.12,
+    "stop_style": "cross",
+    "model_margin": null
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.5969,
+    "profit_factor": 0.654,
+    "net": -30.93,
+    "fees": 16.96,
+    "max_drawdown": 31.65,
+    "avg_win": 0.76,
+    "avg_loss": -1.72,
+    "mean": -0.2398,
+    "se": 0.1185,
+    "score": -0.3583,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 2,
+    "take_profit": 76,
+    "stop": 51,
+    "model": 0
+   }
+  },
+  {
+   "rule": {
+    "take_profit": null,
+    "stop": null,
+    "stop_style": "cross",
+    "model_margin": 0.02
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.5271,
+    "profit_factor": 0.752,
+    "net": -18.99,
+    "fees": 22.78,
+    "max_drawdown": 20.39,
+    "avg_win": 0.846,
+    "avg_loss": -1.254,
+    "mean": -0.1472,
+    "se": 0.1303,
+    "score": -0.2775,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 3,
+    "take_profit": 0,
+    "stop": 0,
+    "model": 126
+   }
+  },
+  {
+   "rule": {
+    "take_profit": null,
+    "stop": null,
+    "stop_style": "cross",
+    "model_margin": 0.05
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.5581,
+    "profit_factor": 0.807,
+    "net": -17.75,
+    "fees": 21.95,
+    "max_drawdown": 21.84,
+    "avg_win": 1.031,
+    "avg_loss": -1.614,
+    "mean": -0.1376,
+    "se": 0.1602,
+    "score": -0.2978,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 9,
+    "take_profit": 0,
+    "stop": 0,
+    "model": 120
+   }
+  },
+  {
+   "rule": {
+    "take_profit": null,
+    "stop": null,
+    "stop_style": "cross",
+    "model_margin": 0.1
+   },
+   "validation": {
+    "trades": 129,
+    "orders": 251,
+    "fill_rate": 0.514,
+    "partial_fills": 3,
+    "win_rate": 0.6047,
+    "profit_factor": 0.793,
+    "net": -24.94,
+    "fees": 20.63,
+    "max_drawdown": 34.73,
+    "avg_win": 1.221,
+    "avg_loss": -2.357,
+    "mean": -0.1933,
+    "se": 0.1947,
+    "score": -0.388,
+    "avg_entry": 0.583
+   },
+   "exits": {
+    "resolution": 30,
+    "take_profit": 0,
+    "stop": 0,
+    "model": 99
+   }
+  }
+ ],
+ "chosen_exit": {
+  "rule": {
+   "take_profit": null,
+   "stop": 0.3,
+   "stop_style": "cross",
+   "model_margin": null
+  },
+  "validation": {
+   "trades": 129,
+   "orders": 251,
+   "fill_rate": 0.514,
+   "partial_fills": 3,
+   "win_rate": 0.5426,
+   "profit_factor": 1.333,
+   "net": 61.14,
+   "fees": 15.66,
+   "max_drawdown": 26.63,
+   "avg_win": 3.495,
+   "avg_loss": -3.11,
+   "mean": 0.4739,
+   "se": 0.3392,
+   "score": 0.1348,
+   "avg_entry": 0.583
+  },
+  "exits": {
+   "resolution": 73,
+   "take_profit": 0,
+   "stop": 56,
+   "model": 0
+  }
+ },
+ "condition_cuts": {
+  "sigma": [
+   7.458341534982412e-05,
+   0.0001298362272523437
+  ],
+  "trend": 0.9108842607466586
+ }
+}

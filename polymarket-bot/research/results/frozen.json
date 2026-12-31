@@ -1,0 +1,125 @@
+{
+ "spec": {
+  "family": "engine",
+  "kind": "engine",
+  "style": "taker",
+  "window": [
+   130,
+   210
+  ],
+  "confidence": 80,
+  "groups": 2,
+  "prices": [
+   0.2,
+   0.8
+  ]
+ },
+ "exit": {
+  "take_profit": null,
+  "stop": 0.3,
+  "stop_style": "cross",
+  "model_margin": null
+ },
+ "condition_cuts": {
+  "sigma": [
+   7.458341534982412e-05,
+   0.0001298362272523437
+  ],
+  "trend": 0.9108842607466586
+ },
+ "baselines": [
+  {
+   "family": "baseline",
+   "kind": "favourite",
+   "style": "taker",
+   "window": [
+    240,
+    240
+   ]
+  }
+ ],
+ "families": {
+  "engine": {
+   "family": "engine",
+   "kind": "engine",
+   "style": "taker",
+   "window": [
+    130,
+    210
+   ],
+   "confidence": 80,
+   "groups": 2,
+   "prices": [
+    0.2,
+    0.8
+   ]
+  },
+  "late_favourite": {
+   "family": "late_favourite",
+   "kind": "late_favourite",
+   "style": "taker",
+   "window": [
+    260,
+    280
+   ],
+   "level": 0.9,
+   "prices": [
+    0.05,
+    0.99
+   ]
+  },
+  "baseline": {
+   "family": "baseline",
+   "kind": "favourite",
+   "style": "taker",
+   "window": [
+    240,
+    240
+   ]
+  },
+  "logistic": {
+   "family": "logistic",
+   "kind": "model",
+   "model": "logistic",
+   "style": "taker",
+   "window": [
+    30,
+    120
+   ],
+   "edge": 0.05
+  },
+  "logistic_no_whales": {
+   "family": "logistic_no_whales",
+   "kind": "model",
+   "model": "logistic_no_whales",
+   "style": "taker",
+   "window": [
+    30,
+    120
+   ],
+   "edge": 0.08
+  },
+  "boosted": {
+   "family": "boosted",
+   "kind": "model",
+   "model": "boosted",
+   "style": "taker",
+   "window": [
+    30,
+    120
+   ],
+   "edge": 0.05
+  },
+  "fair_value": {
+   "family": "fair_value",
+   "kind": "model",
+   "model": "fair_value",
+   "style": "taker",
+   "window": [
+    30,
+    120
+   ],
+   "edge": 0.02
+  }
+ }
+}
