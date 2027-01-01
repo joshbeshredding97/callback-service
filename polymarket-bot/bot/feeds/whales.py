@@ -103,6 +103,8 @@ class WhaleTracker:
 
     # ----- polling -----
     def tasks(self) -> list:
+        if self.client is None:  # no public trade or holder data: exchange whales only
+            return []
         return [self.poll_leaderboard(), self.poll_trades(), self.poll_holders()]
 
     async def poll_leaderboard(self) -> None:

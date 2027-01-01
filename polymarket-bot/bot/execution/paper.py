@@ -100,6 +100,24 @@ class PaperBroker(Broker):
                 self.ledger.update_order(o["id"], status="CANCELED", note="GTD expired")
                 self.meta.pop(o["id"], None)
 
+    def on_book(self, token: str) -> None:
+        """For feeds without a trade tape: a resting order fills (as maker) only
+        when the opposite side of the book has moved through its price."""
+        now = self.clock()
+        book = self.books.get(token)
+        for order in self.ledger.open_orders():
+            meta = self.meta.get(order["id"])
+            if not book or not meta or order["token_id"] != token or now < meta["active_at"]:
+                continue
+            if order["expiration"] and now >= order["expiration"] - 60:
+                continue
+            buying, limit = order["side"] == "BUY", order["price"]
+            opposite = book.asks if buying else book.bids
+            available = sum(q for p, q in opposite.items() if (p <= limit if buying else p >= limit))
+            fill = floor_size(min(available, order["size"] - order["filled"]))
+            if fill > 0:
+                self.ledger.apply_fill(order["id"], fill, limit)
+
     def on_trade(self, token: str, price: float, size: float, taker_side: str) -> None:
         now = self.clock()
         for order in self.ledger.open_orders():

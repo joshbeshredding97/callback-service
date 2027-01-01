@@ -19,11 +19,13 @@ export function Market({ state }) {
   return (
     <div className="card">
       <h2>Current market</h2>
-      <p><a href={`https://polymarket.com/event/${m.slug}`} target="_blank" rel="noreferrer">{m.title}</a></p>
+      <p><a href={m.url} target="_blank" rel="noreferrer">{m.title}</a></p>
       <p className="big">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} left</p>
       <Table head={['Outcome', 'Best bid', 'Best ask']} empty=""
         rows={[['▲ UP', price(m.up.bid), price(m.up.ask)], ['▼ DOWN', price(m.down.bid), price(m.down.ask)]]} />
-      <p className="note">Opening 60s average ({m.price_source}): {money(m.strike)}. Settlement uses Chainlink, so this is an approximation.</p>
+      {state.venue === 'us'
+        ? <p className="note">Price to beat: {money(m.strike)}. Bitcoin index (BRTI) now: {money(m.index)}.</p>
+        : <p className="note">Opening 60s average ({m.price_source}): {money(m.strike)}. Settlement uses Chainlink, so this is an approximation.</p>}
       <p className="note">Feeds: {Object.entries(state.feeds).map(([k, v]) => `${k} ${v}`).join(' · ')}</p>
     </div>
   )

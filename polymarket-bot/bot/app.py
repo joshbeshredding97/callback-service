@@ -5,12 +5,15 @@ import asyncio
 import logging
 
 from polymarket import AsyncPublicClient
+from polymarket_us import AsyncPolymarketUS
 
 from .config import Settings
 from .db import Database
 from .engine import Engine
 from .execution.live import LiveBroker
+from .execution.live_us import USLiveBroker
 from .execution.paper import PaperBroker
+from .feeds import polymarket_us
 from .feeds.btc import BtcFeeds, BtcState
 from .feeds.polymarket import BookFeed, Discovery
 from .feeds.whales import WhaleTracker
@@ -31,11 +34,16 @@ class BotApp:
         s = self.s
         self.db = Database(s.db_path)
         ledger = Ledger(self.db)
-        self.client = AsyncPublicClient()
+        us = s.venue == "us"
+        self.client = AsyncPolymarketUS() if us else AsyncPublicClient()
         books: dict = {}
         btc = BtcState(preferred=s.signal_source)
-        self.geoblock = await check_geoblock()
-        if s.is_live:
+        # The geoblock endpoint belongs to polymarket.com; the US exchange checks accounts itself.
+        self.geoblock = {"blocked": None} if us else await check_geoblock()
+        if s.is_live and us:
+            broker = await USLiveBroker.create(ledger, s.us_key_id, s.us_secret_key)
+            await broker.startup_reconcile()
+        elif s.is_live:
             if self.geoblock["blocked"] is not False:
                 raise RuntimeError(
                     "Live trading refused: Polymarket geoblock check "
@@ -44,15 +52,24 @@ class BotApp:
             await broker.startup_reconcile()
         else:
             broker = PaperBroker(ledger, books, s.starting_balance)
-        book_feed = BookFeed(self.client, books, on_trade=getattr(broker, "on_trade", None))
-        whales = WhaleTracker(self.client, btc, s.whale_poly_usd, s.whale_btc_usd, s.watch_wallets)
-        self.engine = Engine(s, self.db, ledger, broker, Discovery(self.client), btc, books,
-                             book_feed=book_feed, whales=whales)
+        index = None
+        if us:
+            index = polymarket_us.IndexFeed()
+            book_feed = polymarket_us.BookFeed(self.client, books, on_book=getattr(broker, "on_book", None))
+            discovery = polymarket_us.Discovery(self.client)
+        else:
+            book_feed = BookFeed(self.client, books, on_trade=getattr(broker, "on_trade", None))
+            discovery = Discovery(self.client)
+        whales = WhaleTracker(None if us else self.client, btc, s.whale_poly_usd, s.whale_btc_usd,
+                              s.watch_wallets)
+        self.engine = Engine(s, self.db, ledger, broker, discovery, btc, books,
+                             book_feed=book_feed, whales=whales, index=index)
         self.engine.note(f"Bot started in {s.trading_mode.upper()} mode")
         if s.is_live:
             self.engine.note("WARNING: this strategy showed no edge on unseen data (research/RESULTS.md)", "warning")
         feeds = BtcFeeds(btc, s.binance_rest_urls, s.binance_ws_urls).tasks()
-        for coroutine in [*feeds, book_feed.run(), *whales.tasks(), self.engine.run()]:
+        extra = [index.run()] if index else []
+        for coroutine in [*feeds, book_feed.run(), *extra, *whales.tasks(), self.engine.run()]:
             self.tasks.append(asyncio.create_task(coroutine))
 
     async def stop(self) -> None:

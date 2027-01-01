@@ -22,6 +22,7 @@ class Market:
     fee_rate: float = TAKER_FEE_RATE
     accepting: bool = True
     title: str = ""
+    price_to_beat: float | None = None  # published by the exchange (Polymarket US)
 
     def token(self, outcome: str) -> str:
         return self.up_id if outcome == "UP" else self.down_id

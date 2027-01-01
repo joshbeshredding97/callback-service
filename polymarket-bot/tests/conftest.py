@@ -112,3 +112,8 @@ def paper():
 
 def buy(market, price=0.50, size=10.0, **kw):
     return OrderRequest(market, "UP", "BUY", price, size, "entry", **kw)
+
+
+@pytest.fixture
+def ledger_factory():
+    return lambda: Ledger(Database(":memory:"), Clock(START + 100))

@@ -26,7 +26,7 @@ def test_unsafe_configurations_are_refused(env):
 
 
 def test_live_needs_both_settings_and_key_is_not_printed():
-    s = load_settings({"TRADING_MODE": "live", "LIVE_TRADING_CONFIRM": LIVE_CONFIRM_PHRASE,
+    s = load_settings({"VENUE": "intl", "TRADING_MODE": "live", "LIVE_TRADING_CONFIRM": LIVE_CONFIRM_PHRASE,
                        "POLYMARKET_PRIVATE_KEY": "0xSECRET"})
     assert s.is_live and "SECRET" not in repr(s)
     assert s.db_path.name == "bot_live.db"

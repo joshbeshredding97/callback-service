@@ -13,16 +13,18 @@ from .feeds.btc import BtcState
 from .ledger import DuplicateOrder, Ledger
 from .models import Market, OrderRequest, Signal, floor_size, round_price
 from .risk import RiskManager
-from .strategy.signals import Features, evaluate
+from .strategy.indicators import sigma_per_second
+from .strategy.signals import Features, evaluate, fair_probability
 
 log = logging.getLogger("bot.engine")
 DATA_STALE = 5.0
 BOOK_STALE = 15.0
+INDEX_STALE = 8.0
 
 
 class Engine:
     def __init__(self, settings: Settings, db: Database, ledger: Ledger, broker: Broker, discovery,
-                 btc: BtcState, books: dict, book_feed=None, whales=None, clock=time.time) -> None:
+                 btc: BtcState, books: dict, book_feed=None, whales=None, clock=time.time, index=None) -> None:
         self.s = settings
         self.db = db
         self.ledger = ledger
@@ -33,6 +35,7 @@ class Engine:
         self.books = books
         self.book_feed = book_feed
         self.whales = whales
+        self.index = index  # settlement index feed, when the venue publishes the price to beat
         self.clock = clock
         self.market: Market | None = None
         self.signal = Signal(None)
@@ -211,7 +214,7 @@ class Engine:
         poly = (up.imbalance() - down.imbalance()) / 2 if book and up and down and up.bids and down.bids else None
         features = Features(
             now=now, price=price, candles=list(btc.candles)[-60:], time_left=market.end_ts - now,
-            strike=self.strike[1] if self.strike else None,
+            strike=self._strike(price),
             price_10s=btc.price_at(now - 10, source), price_1m=btc.price_at(now - 60, source),
             price_3m=btc.price_at(now - 180, source) or self._candle_close(now - 180),
             price_5m=btc.price_at(now - 300, source) or self._candle_close(now - 300),
@@ -219,7 +222,29 @@ class Engine:
             btc_imbalance=btc.book_imbalance() if book else None, poly_imbalance=poly,
             whale_score=self.whales.score() if self.whales else None,
             final_known=sum(known), final_seconds=min(len(known), 59))
-        return evaluate(features, self.s.min_confidence, self.s.min_agreeing_groups)
+        signal = evaluate(features, self.s.min_confidence, self.s.min_agreeing_groups)
+        if self.index:
+            signal.fair_up = self._index_fair(now)
+        return signal
+
+    def _strike(self, price: float | None) -> float | None:
+        """The level the signals compare the price feed with."""
+        if not self.index:
+            return self.strike[1] if self.strike else None
+        # The price to beat is on the settlement index; shift it by the current
+        # gap between that index and our price feed.
+        latest, target = self.index.latest(), self.market.price_to_beat
+        return target + price - latest[1] if latest and target and price else None
+
+    def _index_fair(self, now: float) -> float | None:
+        """P(Up) from the real settlement index and price to beat; None if either is missing."""
+        market, latest = self.market, self.index.latest()
+        closes = [c[4] for c in self.btc.candles][-31:]
+        if not market.price_to_beat or not latest or now - latest[0] > INDEX_STALE or len(closes) < 22:
+            return None
+        known = self.index.values(market.end_ts - 60, now)
+        return round(fair_probability(latest[1], market.price_to_beat, market.end_ts - now,
+                                      sigma_per_second(closes), sum(known), min(len(known), 59)), 4)
 
     def _candle_close(self, ts: float) -> float | None:
         for c in reversed(self.btc.candles):
@@ -333,7 +358,13 @@ class Engine:
             return "too early in the window"
         if market.end_ts - now <= self.s.no_entry_last_seconds:
             return "too close to expiry"
-        if not self.strike:
+        if self.index:
+            latest = self.index.latest()
+            if not market.price_to_beat:
+                return "waiting for the exchange's price to beat"
+            if not latest or now - latest[0] > INDEX_STALE:
+                return "settlement index is stale"
+        elif not self.strike:
             return "opening price was not observed (waiting for next market)"
         if self.risk.daily_loss_hit(self.unrealized()):
             return "DAILY LOSS LIMIT reached"

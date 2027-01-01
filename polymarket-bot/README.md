@@ -1,10 +1,51 @@
 # Polymarket BTC 5-minute Up/Down bot
 
-Automated limit-order bot for Polymarket's "Bitcoin Up or Down - 5 minute" markets,
-with a web dashboard. **It starts in paper-trading mode.**
+Automated limit-order bot for the "Bitcoin Up or Down - 5 minute" markets, with a
+web dashboard. **It starts in paper-trading mode, on Polymarket US** (the
+CFTC-regulated exchange at polymarket.us). `VENUE=intl` selects polymarket.com.
 
 > **Do not trade this live.** In out-of-sample testing the strategy **lost money**.
-> See [research/RESULTS.md](research/RESULTS.md). You can lose the whole amount you trade.
+> See [research/RESULTS.md](research/RESULTS.md). That test used **polymarket.com**
+> data; **nothing has been backtested on Polymarket US**, whose fees, settlement
+> index and order book differ. You can lose the whole amount you trade.
+
+## Polymarket US
+
+Paper mode needs no account or key: every source it reads is public.
+
+| | Polymarket US |
+|---|---|
+| Markets | `cpc-btc-updown-5m-<date-time>z`, one instrument each: "Up" is the long side, "Down" the short side |
+| Settlement | CF Benchmarks' BRTI, 60-second average; the exchange publishes the price to beat. A tie is Up |
+| Quotes | Live best bid and ask, polled every second. The public order-book endpoint is cached and was stale or missing, so it is not used |
+| Signals | The same strategy, fed by Binance, with the price to beat shifted by the current Binance/BRTI gap. The model's fair value uses BRTI itself |
+| Fees | Taker fee `0.0695 × contracts × p × (1 − p)`, the [published rate](https://docs.polymarket.us/fees) for API orders |
+| Whales | Large Bitcoin exchange trades only; there is no public trade or holder data |
+
+**Paper fills are more optimistic than real ones.** Without an API key the bot cannot
+see how many contracts are on offer, so it assumes 20 at the best price. Resting
+orders fill only when the quote moves to their price.
+
+The market data also reports a `feeCoefficient` of 0.11, which differs from the
+published 0.0695. Check the fee on your first real order preview before relying on it.
+
+**Live mode** (not recommended, and **never yet run against the real exchange**): create
+an account in the Polymarket US app, verify your identity, create an API key at
+[polymarket.us/developer](https://polymarket.us/developer), then set in `.env`:
+
+```
+TRADING_MODE=live
+LIVE_TRADING_CONFIRM=I_UNDERSTAND_REAL_MONEY
+POLYMARKET_US_KEY_ID=...
+POLYMARKET_US_SECRET_KEY=...     # never commit or share this
+DASHBOARD_TOKEN=<long random string>
+```
+
+Live mode cancels **all** open orders on the account at startup and on the emergency
+buttons. Entries carry a 15-second good-till time, since there is no heartbeat.
+
+**The sections below that mention wallets, the heartbeat, the geoblock, Chainlink or
+the order-book WebSocket apply to `VENUE=intl` only.**
 
 ## Before you consider real money
 
@@ -44,7 +85,7 @@ python scripts/check_live_data.py     # read-only check of every live data sourc
 python run.py                         # paper trading: leave it running for days
 ```
 
-## Going live (not recommended: the research found no edge)
+## Going live on polymarket.com (`VENUE=intl`, not recommended)
 
 1. Use a **dedicated Polymarket account** holding only money you can afford to lose.
    The bot's startup and emergency buttons cancel **all** open orders of that account's
@@ -113,7 +154,8 @@ All in `.env` (see `.env.example`). Money-management values can also be changed 
 the dashboard; dashboard values are saved and override `.env` on later starts.
 `STARTING_BALANCE` applies to the paper account after **Reset paper account**.
 
-Paper data is in `data/bot_paper.db`, live data in `data/bot_live.db` (SQLite).
+Data is kept per venue and mode: `data/bot_paper_us.db`, `data/bot_live_us.db`, and
+`bot_paper.db` / `bot_live.db` for `VENUE=intl` (SQLite).
 
 ## Project layout
 
@@ -152,7 +194,7 @@ strategy made 126 trades, won 42.9%, had a profit factor of 0.80 and **lost $40.
 **Offline tests:** `pytest` covers order placement, partial fills, cancellation, GTD
 expiry, duplicate protection, lost network responses, market transitions, settlement,
 emergency stop, risk limits, P/L, the dashboard API and the execution simulator. The
-live broker is tested against a **fake** SDK client only.
+live brokers are tested against **fake** SDK clients only.
 
 **Not tested:** no real order has ever been sent to Polymarket by this code, so
 authentication, live order placement, heartbeats, balance units and fill reporting are

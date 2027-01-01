@@ -49,6 +49,7 @@ export default function App() {
       <header>
         <h1>BTC 5-minute Up/Down bot</h1>
         <span className={`badge ${state.mode}`}>{state.mode === 'live' ? '● LIVE: REAL MONEY' : '○ PAPER TRADING'}</span>
+        <span className="badge paper">{state.venue === 'us' ? 'Polymarket US' : 'polymarket.com'}</span>
         <span className={`badge ${state.halted ? 'critical' : state.enabled ? 'good' : 'warn'}`}>
           {state.halted ? '■ STOPPED' : state.enabled ? '▶ BOT ON' : '❚❚ BOT OFF'}
         </span>
@@ -61,9 +62,11 @@ export default function App() {
       <p className="status">Status: {state.status}</p>
 
       <section className="tiles">
-        <Tile label={state.mode === 'live' ? 'Wallet balance (USDC)' : 'Paper balance'} value={money(state.balance)} note={`equity ${money(state.equity)}`} />
-        <Tile label="Available USDC" value={money(state.available)} />
-        <Tile label="BTC price" value={money(btc.price)} note={btc.source ? `source: ${btc.source}` : 'no fresh data'} />
+        <Tile label={state.mode === 'live' ? (state.venue === 'us' ? 'Account balance (USD)' : 'Wallet balance (USDC)') : 'Paper balance'} value={money(state.balance)} note={`equity ${money(state.equity)}`} />
+        <Tile label={state.venue === 'us' ? 'Available USD' : 'Available USDC'} value={money(state.available)} />
+        {state.venue === 'us'
+          ? <Tile label="BTC live price (BRTI)" value={money(state.market?.index)} note="the index Polymarket US settles on" />
+          : <Tile label="BTC price" value={money(btc.price)} note={btc.source ? `source: ${btc.source}` : 'no fresh data'} />}
         <Tile label="Total P/L (realized)" value={money(stats.total_pnl, true)} tone={stats.total_pnl} />
         <Tile label="Today's P/L (UTC)" value={money(stats.daily_pnl, true)} tone={stats.daily_pnl} note={`unrealized ${money(state.unrealized, true)}`} />
         <Tile label="Total trades" value={stats.total_trades} note={`${stats.daily_trades} today`} />

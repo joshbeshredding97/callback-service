@@ -22,6 +22,9 @@ INT_RISK = {"max_open_positions", "max_daily_trades"}
 
 @dataclass
 class Settings:
+    venue: str = "us"  # "us": Polymarket US exchange; "intl": polymarket.com
+    us_key_id: str = field(default="", repr=False)
+    us_secret_key: str = field(default="", repr=False)
     trading_mode: str = "paper"
     live_trading_confirm: str = ""
     bot_autostart: bool = True
@@ -85,7 +88,8 @@ class Settings:
     @property
     def db_path(self) -> Path:
         # Paper and live history never share a database.
-        return self.data_dir / f"bot_{self.trading_mode}.db"
+        suffix = "_us" if self.venue == "us" else ""
+        return self.data_dir / f"bot_{self.trading_mode}{suffix}.db"
 
     def risk_dict(self) -> dict:
         return {k: getattr(self, k) for k in RISK_LIMITS}
@@ -97,8 +101,12 @@ class Settings:
             if self.live_trading_confirm != LIVE_CONFIRM_PHRASE:
                 raise ValueError(
                     f"Live mode needs LIVE_TRADING_CONFIRM={LIVE_CONFIRM_PHRASE}")
-            if not self.private_key:
+            if self.venue == "us" and not (self.us_key_id and self.us_secret_key):
+                raise ValueError("Live mode needs POLYMARKET_US_KEY_ID and POLYMARKET_US_SECRET_KEY")
+            if self.venue == "intl" and not self.private_key:
                 raise ValueError("Live mode needs POLYMARKET_PRIVATE_KEY")
+        if self.venue not in ("us", "intl"):
+            raise ValueError("VENUE must be us or intl")
         if self.entry_order_type not in ("GTC", "GTD"):
             raise ValueError("ENTRY_ORDER_TYPE must be GTC or GTD")
         if self.entry_style not in ("taker", "maker"):
@@ -139,7 +147,8 @@ def load_settings(env: dict | None = None) -> Settings:
         load_dotenv()
         env = dict(os.environ)
     s = Settings()
-    names = {"private_key": "POLYMARKET_PRIVATE_KEY", "wallet": "POLYMARKET_WALLET"}
+    names = {"private_key": "POLYMARKET_PRIVATE_KEY", "wallet": "POLYMARKET_WALLET",
+             "us_key_id": "POLYMARKET_US_KEY_ID", "us_secret_key": "POLYMARKET_US_SECRET_KEY"}
     for f in fields(Settings):
         raw = env.get(names.get(f.name, f.name.upper()))
         if raw is None or raw.strip() == "":
@@ -161,7 +170,7 @@ def load_settings(env: dict | None = None) -> Settings:
         else:
             value = raw
         setattr(s, f.name, value)
-    s.trading_mode = s.trading_mode.lower()
+    s.trading_mode, s.venue = s.trading_mode.lower(), s.venue.lower()
     s.entry_order_type = s.entry_order_type.upper()
     s.entry_style, s.stop_style = s.entry_style.lower(), s.stop_style.lower()
     s.signal_source = s.signal_source.lower()

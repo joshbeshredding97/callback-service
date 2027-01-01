@@ -36,15 +36,19 @@ async def snapshot(bot: BotApp) -> dict:
     if engine.market:
         m = engine.market
         book = lambda token: (lambda b: {"bid": b.best_bid, "ask": b.best_ask} if b else {})(engine.books.get(token))
-        market = {"slug": m.slug, "title": m.title, "start": m.start_ts, "end": m.end_ts,
+        us = s.venue == "us"
+        url = "https://polymarket.us" if us else f"https://polymarket.com/event/{m.slug}"
+        strike = m.price_to_beat if us else (engine.strike[1] if engine.strike else None)
+        market = {"slug": m.slug, "title": m.title, "url": url, "start": m.start_ts, "end": m.end_ts,
                   "time_left": max(m.end_ts - now, 0), "up": book(m.up_id), "down": book(m.down_id),
-                  "strike": engine.strike[1] if engine.strike else None,
-                  "price_source": engine.strike[0] if engine.strike else btc.source()}
+                  "strike": strike,
+                  "index": engine.index.latest()[1] if engine.index and engine.index.latest() else None,
+                  "price_source": "BRTI" if us else engine.strike[0] if engine.strike else btc.source()}
     signal = engine.signal
     agreement = engine.db.one(
         "SELECT COUNT(*) n, COALESCE(SUM(winner=proxy_winner),0) same FROM resolutions WHERE proxy_winner IS NOT NULL")
     return {
-        "mode": s.trading_mode, "enabled": engine.enabled, "halted": engine.halted, "status": engine.status,
+        "venue": s.venue, "mode": s.trading_mode, "enabled": engine.enabled, "halted": engine.halted, "status": engine.status,
         "time": now, "geoblock": bot.geoblock,
         "balance": balance, "available": available,
         "equity": None if balance is None else balance + sum(p["cost"] + (p["unrealized"] or 0) for p in positions),
