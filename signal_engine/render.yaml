@@ -5,7 +5,7 @@ services:
     name: smart-money-signals
     runtime: python
     plan: free  # sleeps when idle and loses history; use a paid plan + disk for a real record
-    branch: claude/beautiful-shannon-uxnvv9
+    branch: claude/magical-faraday-saks97
     buildCommand: pip install -r requirements.txt
     startCommand: python -m signal_engine
     healthCheckPath: /healthz
